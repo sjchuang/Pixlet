@@ -1,0 +1,48 @@
+name: Desktop
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: windows-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: windows-
+      - run: npm ci
+      - run: npx tauri build
+      - name: Collect
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          mkdir -p release
+          cp src-tauri/target/release/bundle/nsis/*.exe "release/Pixlet-$version-windows-x64-setup.exe"
+          cp src-tauri/target/release/pixlet.exe "release/Pixlet-$version-windows-x64-portable.exe"
+          (cd dist && 7z a -tzip "../release/Pixlet-$version-web.zip" . >/dev/null)
+          ls -l release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pixlet-windows
+          path: release
+      - name: Smoke test the packaged app
+        run: node scripts/smoke-windows.mjs src-tauri/target/release/pixlet.exe smoke
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: smoke-screenshots
+          path: smoke/*.png

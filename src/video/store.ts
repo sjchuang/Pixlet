@@ -1,0 +1,101 @@
+import { computed, effect, signal } from '@preact/signals';
+import { type Asset, getAsset, importImage, registerImage, putAsset, toMeta } from '../engine/assets';
+import { buildViews, importMedia } from '../engine/media';
+import { History } from '../lib/history';
+import { t } from '../lib/i18n';
+import type { ProjectFile } from '../lib/project-file';
+import { stripExt, uid } from '../lib/util';
+import type { Clip, VideoProject } from './model';
+import { ASPECTS } from './model';
+import { clipFromAsset, findClip, insertClip, newProject, patchClip, projectDuration, usedMedia } from './ops';
+import { player, time } from './player';
+
+export const history = new History<VideoProject | null>(null);
+export const title = signal('');
+/** Which autosave slot this project writes to. */
+export const draftId = { current: uid() };
+export const selectedId = signal<string | null>(null);
+export const editingText = signal<string | null>(null);
+export const selected = computed(() => (history.value ? findClip(history.value, selectedId.value) : null));
+export const duration = computed(() => (history.value ? projectDuration(history.value) : 0));
+
+effect(() => player.setProject(history.value));
+effect(() => {
+  // Deleting the last clip can leave the playhead beyond the end.
+  if (time.peek() > duration.value) player.seek(duration.value);
+});
+
+export function ensureProject(): VideoProject {
+  if (!history.peek()) {
+    history.reset(newProject());
+    title.value = t('未命名影片', 'Untitled video');
+  }
+  return history.peek()!;
+}
+
+export function edit(fn: (p: VideoProject) => VideoProject, key?: string) {
+  history.commit(fn(ensureProject()), key);
+}
+export const patchSelected = (patch: Partial<Clip>, key?: string) => {
+  const id = selectedId.peek();
+  if (id) edit((p) => patchClip(p, id, patch), key && `${key}-${id}`);
+};
+
+export type MediaFile = { blob: Blob; name: string };
+const IMAGE = /\.(png|jpe?g|webp|gif|bmp|avif|svg)$/i;
+
+export async function importFile(f: MediaFile, onConvert?: (ratio: number) => void, abort?: AbortSignal): Promise<Asset> {
+  const isImage = f.blob.type.startsWith('image/') || IMAGE.test(f.name);
+  return isImage ? importImage(f.blob, f.name) : importMedia(f.blob, f.name, onConvert, abort);
+}
+
+/** Puts an asset in the bin and, unless told otherwise, on the timeline. */
+export function addAsset(a: Asset, at: number | 'end' | null = 'end', trackId?: string) {
+  const fresh = !history.peek() || (projectDuration(history.peek()!) === 0 && !history.peek()!.media.length);
+  edit((p) => {
+    let next = p.media.includes(a.id) ? p : { ...p, media: [...p.media, a.id] };
+    // The first video or picture decides the frame's shape.
+    if (fresh && a.width) {
+      const ratio = a.width / a.height;
+      const best = [...ASPECTS].sort((x, y) => Math.abs(Math.log(x.w / x.h / ratio)) - Math.abs(Math.log(y.w / y.h / ratio)))[0];
+      next = { ...next, width: best.w, height: best.h };
+    }
+    if (at === null) return next;
+    const clip = clipFromAsset(a);
+    selectedId.value = clip.id;
+    return insertClip(next, clip, at, trackId);
+  });
+  if (fresh) title.value = stripExt(a.name);
+}
+
+export function toProject(): ProjectFile | null {
+  const doc = history.peek();
+  if (!doc) return null;
+  const assets = usedMedia(doc).flatMap((id) => {
+    const a = getAsset(id);
+    return a ? [{ meta: toMeta(a), blob: a.blob }] : [];
+  });
+  return { kind: 'video', name: title.peek(), doc, assets };
+}
+
+export async function loadProject(p: ProjectFile, draft = uid()) {
+  for (const { meta, blob } of p.assets) {
+    if (meta.kind === 'image') await registerImage({ ...meta, blob });
+    else {
+      putAsset({ ...meta, blob });
+      void buildViews(meta.id);
+    }
+  }
+  selectedId.value = null;
+  time.value = 0;
+  draftId.current = draft;
+  history.reset(p.doc as VideoProject);
+  title.value = p.name;
+}
+
+export function startNew() {
+  draftId.current = uid();
+  selectedId.value = null;
+  time.value = 0;
+  history.reset(null);
+}
