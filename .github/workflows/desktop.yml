@@ -17,7 +17,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: cache
         with:
           path: |
             ~/.cargo/registry
@@ -26,6 +27,13 @@ jobs:
           restore-keys: windows-
       - run: npm ci
       - run: npx tauri build
+      - uses: actions/cache/save@v6
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
       - name: Collect
         shell: bash
         run: |
@@ -39,8 +47,15 @@ jobs:
         with:
           name: pixlet-windows
           path: release
-      - name: Smoke test the packaged app
-        run: node scripts/smoke-windows.mjs src-tauri/target/release/pixlet.exe smoke
+      # The runner is elevated, and WebView2 150+ then ignores its environment variables but not machine policy:
+      # https://github.com/MicrosoftEdge/WebView2Feedback/issues/5640
+      - name: Install and smoke test the packaged app
+        run: |
+          $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $key -Force | Out-Null
+          Set-ItemProperty -Path $key -Name 'pixlet.exe' -Value '--remote-debugging-port=9222 --autoplay-policy=no-user-gesture-required'
+          Start-Process -Wait -FilePath (Get-Item release/*-setup.exe).FullName -ArgumentList '/S'
+          node scripts/smoke-windows.mjs "$env:LOCALAPPDATA/Pixlet/pixlet.exe" smoke
       - uses: actions/upload-artifact@v7
         if: always()
         with:

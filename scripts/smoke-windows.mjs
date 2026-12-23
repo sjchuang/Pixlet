@@ -15,12 +15,15 @@ const check = (ok, what) => {
 };
 
 const app = spawn(exe, { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9222 --autoplay-policy=no-user-gesture-required' }, stdio: 'inherit' });
+app.on('exit', (code) => console.log(`Pixlet exited with ${code}`));
+app.on('error', (e) => console.log(String(e)));
 let browser;
+let reason;
 for (let i = 0; i < 60 && !browser; i++) {
   await new Promise((r) => setTimeout(r, 1000));
-  browser = await chromium.connectOverCDP('http://127.0.0.1:9222').catch(() => undefined);
+  browser = await chromium.connectOverCDP('http://127.0.0.1:9222').catch((e) => void (reason = e));
 }
-if (!browser) throw new Error('The app window did not open');
+if (!browser) throw new Error(`Could not reach the app window: ${reason}`);
 
 try {
   const page = browser.contexts()[0].pages()[0];
