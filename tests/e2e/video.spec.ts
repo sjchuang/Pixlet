@@ -107,6 +107,17 @@ test('blends across a transition', async ({ page }) => {
   }).toBe(true);
 });
 
+test('opens the transition settings from the timeline', async ({ page }) => {
+  await addTwo(page);
+  const tab = (name: string) => page.getByRole('button', { name, exact: true });
+  await page.getByTestId('cut').click();
+  await expect(tab('轉場')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('transIn')).toBeVisible();
+  await tab('基本').click();
+  await page.getByTestId('cut').click();
+  await expect(tab('轉場')).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('grades, transforms and crops a clip', async ({ page }) => {
   await choose(page, page.getByTestId('import-media'), ['blue.webm']);
   await expect.poll(() => isBlue(page)).toBe(true);

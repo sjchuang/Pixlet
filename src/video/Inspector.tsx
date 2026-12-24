@@ -1,4 +1,3 @@
-import { signal } from '@preact/signals';
 import { AudioLines, FlipHorizontal2, FlipVertical2, Maximize, RotateCcw } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { assetViews, getAsset } from '../engine/assets';
@@ -8,10 +7,9 @@ import { Button, ColorField, Section, Segmented, Select, Slider } from '../ui/ki
 import { AdjustPanel, TextPanel, sampleOf, sampleOfAsset } from '../ui/panels';
 import { canDetach, changeSpeed, detachSelected, styleAllText } from './actions';
 import { ASPECTS, type Clip, DEFAULT_VISUAL, type Picture, type SoundClip, type Transition, type VideoClip, type VisualClip, hasSound, isPicture, isVisual } from './model';
-import { edit, editingText, history, patchSelected, selected } from './store';
+import { edit, editingText, history, inspectorTab, patchSelected, selected } from './store';
 
-type Tab = 'basic' | 'color' | 'audio' | 'trans';
-const tab = signal<Tab>('basic');
+type Tab = typeof inspectorTab.value;
 
 export function Inspector() {
   const s = selected.value;
@@ -24,10 +22,10 @@ export function Inspector() {
     ...(hasSound(c) && getAsset(c.assetId)?.hasAudio ? [{ value: 'audio' as const, label: t('音訊', 'Audio') }] : []),
     ...(isVisual(c) ? [{ value: 'trans' as const, label: t('轉場', 'Transition') }] : []),
   ];
-  const at = tabs.some((x) => x.value === tab.value) ? tab.value : tabs[0].value;
+  const at = tabs.some((x) => x.value === inspectorTab.value) ? inspectorTab.value : tabs[0].value;
   return (
     <div class="props">
-      <div class="inspector-tabs"><Segmented label={t('屬性', 'Properties')} value={at} options={tabs} onChange={(v) => (tab.value = v)} /></div>
+      <div class="inspector-tabs"><Segmented label={t('屬性', 'Properties')} value={at} options={tabs} onChange={(v) => (inspectorTab.value = v)} /></div>
       {at === 'basic' && (
         <>
           {c.type === 'text' && (

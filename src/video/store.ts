@@ -15,6 +15,8 @@ export const title = signal('');
 /** Which autosave slot this project writes to. */
 export const draftId = { current: uid() };
 export const selectedId = signal<string | null>(null);
+/** The open tab in the panel on the right; clips without that tab show their first one. */
+export const inspectorTab = signal<'basic' | 'color' | 'audio' | 'trans'>('basic');
 export const editingText = signal<string | null>(null);
 export const selected = computed(() => (history.value ? findClip(history.value, selectedId.value) : null));
 export const duration = computed(() => (history.value ? projectDuration(history.value) : 0));

@@ -12,7 +12,7 @@ import { type Clip, EPS, type SoundClip, type Track, type TrackKind, clipEnd, ha
 import { addTrack, moveClip, patchClip, patchTrack, removeTrack, trimClip } from './ops';
 import { player, playing, time } from './player';
 import { gainAt } from './mixer';
-import { addAsset, duration, edit, history, selected, selectedId } from './store';
+import { addAsset, duration, edit, history, inspectorTab, selected, selectedId } from './store';
 
 const HEAD = 132;
 const SNAP_PX = 8;
@@ -167,7 +167,7 @@ function TrackRow({ track, timeAt, scrub }: { track: Track; timeAt: (x: number) 
           return (
             <button type="button" key={`cut-${c.id}`} class={`tl-cut ${on ? 'on' : ''}`} style={px({ left: c.start * scale.value })} title={on ? t('編輯轉場', 'Edit transition') : t('加入轉場', 'Add transition')}
               data-testid="cut" onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => { selectedId.value = c.id; if (!on) edit((q) => patchClip(q, c.id, { transIn: { type: 'fade', duration: 1 } })); }}>
+              onClick={() => { selectedId.value = c.id; inspectorTab.value = 'trans'; if (!on) edit((q) => patchClip(q, c.id, { transIn: { type: 'fade', duration: 1 } })); }}>
               <Blend size={12} />
             </button>
           );
