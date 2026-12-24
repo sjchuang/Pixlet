@@ -8,6 +8,7 @@ import { screen } from '../app-state';
 import { NEUTRAL } from '../engine/color';
 import { t } from '../lib/i18n';
 import { chooseSaveTarget, pickFiles } from '../lib/files';
+import type { Box } from '../lib/geometry';
 import { clamp, formatBytes, isTyping, stripExt } from '../lib/util';
 import { Button, Check, ColorField, Modal, NumberField, Section, Select, Slider, explain, notify } from '../ui/kit';
 import { AdjustPanel, TextPanel, sampleOfAsset } from '../ui/panels';
@@ -17,7 +18,7 @@ import { LayersPanel } from './LayersPanel';
 import { StitchDialog } from './StitchDialog';
 import { Stage, setCrop, startCrop } from './Stage';
 import { BLEND_MODES, type Blend, type Layer } from './model';
-import { cropDoc, duplicateLayer, flipDoc, patchLayer, removeLayer, resizeCanvas, resizeDoc, rotateDoc90, straightenDoc, withTextStyle } from './ops';
+import { cropDoc, duplicateLayer, flipAll, patchLayer, removeLayer, resizeCanvas, resizeDoc, rotateDoc90, shownLayers, storedBox, straightenDoc, toggleFlip, withTextStyle } from './ops';
 import { type Tool, addPictures, edit, editingText, exportPhoto, fitRequest, history, look, patchSelected, selected, selectedId, title, tool } from './store';
 import { cropState, view } from './view';
 
@@ -79,10 +80,12 @@ export function PhotoEditor() {
       if ((e.key === 'Delete' || e.key === 'Backspace') && id) { e.preventDefault(); edit((d) => removeLayer(d, id)); return; }
       const arrow = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];
       const l = selected.peek();
-      if (arrow && l && !l.locked && !(e.target as HTMLElement).closest?.('input')) {
+      if (arrow && l && l.type !== 'flip' && !l.locked && !(e.target as HTMLElement).closest?.('input')) {
         e.preventDefault();
         const step = e.shiftKey ? 10 : 1;
-        patchSelected({ cx: l.cx + arrow[0] * step, cy: l.cy + arrow[1] * step }, 'nudge');
+        const d = history.peek()!;
+        const at = shownLayers(d).find((x) => x.id === l.id)!;
+        patchSelected(storedBox(d, l.id, { ...at, cx: at.cx + arrow[0] * step, cy: at.cy + arrow[1] * step }), 'nudge');
         return;
       }
       const hit = TOOLS.find((x) => x.key.toLowerCase() === k);
@@ -188,8 +191,8 @@ function PicturePanel({ onResize }: { onResize: () => void }) {
         <div class="row even">
           <Button icon={RotateCcw} title={t('向左轉 90°', 'Rotate left')} onClick={() => edit((x) => rotateDoc90(x, -1))} testId="rotate-left" />
           <Button icon={RotateCw} title={t('向右轉 90°', 'Rotate right')} onClick={() => edit((x) => rotateDoc90(x, 1))} testId="rotate-right" />
-          <Button icon={FlipVertical2} title={t('水平翻轉', 'Flip horizontally')} onClick={() => edit((x) => flipDoc(x, 'x'))} testId="flip-x" />
-          <Button icon={FlipHorizontal2} title={t('垂直翻轉', 'Flip vertically')} onClick={() => edit((x) => flipDoc(x, 'y'))} testId="flip-y" />
+          <Button icon={FlipVertical2} title={t('水平翻轉', 'Flip horizontally')} onClick={() => edit((x) => flipAll(x, 'x'))} testId="flip-x" />
+          <Button icon={FlipHorizontal2} title={t('垂直翻轉', 'Flip vertically')} onClick={() => edit((x) => flipAll(x, 'y'))} testId="flip-y" />
         </div>
         <Button icon={Scaling} onClick={onResize} testId="open-resize">{d.width} × {d.height}</Button>
         <ColorField label={t('底色', 'Backdrop')} value={d.background} nullable fallback="#ffffff" onChange={(background) => edit((x) => ({ ...x, background }), 'bg')} />
@@ -259,6 +262,18 @@ function LayerProps({ layer: l }: { layer: Layer }) {
   const d = history.value!;
   const side = Math.min(d.width, d.height);
   const strokeMax = Math.max(40, Math.round(side / 15));
+  const shown = shownLayers(d).find((x) => x.id === l.id);
+  if (l.type === 'flip' || !shown) {
+    const toggle = (axis: 'x' | 'y') => edit((x) => ({ ...x, layers: x.layers.map((q) => (q.id === l.id && q.type === 'flip' ? toggleFlip(q, axis) : q)) }));
+    return (
+      <Section title={l.name}>
+        <Check label={t('水平翻轉', 'Flip horizontally')} value={l.flipX} onChange={() => toggle('x')} />
+        <Check label={t('垂直翻轉', 'Flip vertically')} value={l.flipY} onChange={() => toggle('y')} />
+        <p class="hint">{t('只翻轉排在它下方的圖層。在圖層清單裡上下移動它，就能決定要翻轉哪些東西。', 'Only the layers beneath it are flipped. Move it up or down the layer list to choose which.')}</p>
+      </Section>
+    );
+  }
+  const place = (b: Partial<Box>, key?: string) => patchSelected(storedBox(d, l.id, { ...shown, ...b }), key);
   return (
     <>
       {l.type === 'text' && (
@@ -289,14 +304,14 @@ function LayerProps({ layer: l }: { layer: Layer }) {
           </>
         )}
         {l.type === 'image' && <Slider label={t('圓角', 'Corner radius')} value={l.radius} min={0} max={Math.round(Math.min(l.w, l.h) / 2)} onInput={(radius) => patchSelected({ radius }, 'radius')} />}
-        <Slider label={t('旋轉', 'Rotation')} value={l.rot} min={-180} max={180} step={0.5} unit="°" onInput={(rot) => patchSelected({ rot }, 'rot')} />
+        <Slider label={t('旋轉', 'Rotation')} value={shown.rot} min={-180} max={180} step={0.5} unit="°" onInput={(rot) => place({ rot }, 'rot')} />
         <div class="row even">
           <Button icon={FlipVertical2} title={t('水平翻轉圖層', 'Flip layer horizontally')} onClick={() => patchSelected({ flipX: !l.flipX })} />
           <Button icon={FlipHorizontal2} title={t('垂直翻轉圖層', 'Flip layer vertically')} onClick={() => patchSelected({ flipY: !l.flipY })} />
           <Button icon={Copy} title={t('複製圖層 (Ctrl+D)', 'Duplicate layer (Ctrl+D)')} onClick={() => duplicate(l.id)} />
           <Button icon={Maximize} title={t('填滿畫面', 'Fill the canvas')} disabled={l.type !== 'image'} onClick={() => {
             const k = Math.max(d.width / l.w, d.height / l.h);
-            patchSelected({ w: l.w * k, h: l.h * k, cx: d.width / 2, cy: d.height / 2, rot: 0 });
+            place({ w: l.w * k, h: l.h * k, cx: d.width / 2, cy: d.height / 2, rot: 0 });
           }} />
         </div>
       </Section>

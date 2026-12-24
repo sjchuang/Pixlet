@@ -6,6 +6,7 @@ import { drawText, layoutText } from '../engine/text';
 import { rad } from '../lib/geometry';
 import { ctx2d, makeCanvas } from '../lib/util';
 import type { ImageLayer, PhotoDoc, ShapeLayer } from './model';
+import { shownLayers } from './ops';
 
 /** Adjusted copies per layer, so moving a layer or editing another does not repeat the colour pass. */
 const adjusted = new Map<string, { source: unknown; adjust: unknown; epoch: number; canvas: HTMLCanvasElement }>();
@@ -99,7 +100,7 @@ export function renderPhoto(canvas: HTMLCanvasElement, doc: PhotoDoc, scale: num
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
   }
-  for (const l of doc.layers) {
+  for (const l of shownLayers(doc)) {
     if (!l.visible || l.id === opts.skip) continue;
     ctx.save();
     ctx.globalAlpha = l.opacity;

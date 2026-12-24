@@ -6,7 +6,7 @@ import { t } from '../lib/i18n';
 import { clamp, dragGesture, isTyping, px } from '../lib/util';
 import { Gizmo } from '../ui/Gizmo';
 import type { Layer } from './model';
-import { addLayer, effectLayer, isLine, lineBox, penLayer, scaleLayer, shapeLayer, straightenDoc, textLayer } from './ops';
+import { addLayer, effectLayer, isLine, lineBox, penLayer, scaleLayer, shapeLayer, shownLayers, storedBox, straightenDoc, textLayer } from './ops';
 import { renderPhoto } from './render';
 import { edit, editingText, fitRequest, history, look, selected, selectedId, tool } from './store';
 import { cropState, view } from './view';
@@ -101,7 +101,8 @@ export function Stage() {
   if (!doc) return <div class="stage" ref={host} />;
   const { zoom, x, y } = view.value;
   const active = tool.value;
-  const sel = selected.value;
+  // Placed as it appears, which differs from what is stored when a flip lies above it.
+  const sel = shownLayers(doc).find((l) => l.id === selected.value?.id);
 
   const toDoc = (e: PointerEvent): [number, number] => {
     const r = host.current!.getBoundingClientRect();
@@ -131,12 +132,12 @@ export function Stage() {
 
   const selectAt = (e: PointerEvent, x0: number, y0: number) => {
     const pad = 6 / zoom;
-    const hit = [...doc.layers].reverse().find((l) => l.visible && !l.locked && hitBox(isLine(l) ? { ...l, h: Math.max(l.h, pad * 2) } : l, x0, y0, l.type === 'shape' ? pad : 0));
+    const hit = shownLayers(doc).reverse().find((l) => l.visible && !l.locked && hitBox(isLine(l) ? { ...l, h: Math.max(l.h, pad * 2) } : l, x0, y0, l.type === 'shape' ? pad : 0));
     selectedId.value = hit?.id ?? null;
     if (!hit) return;
     // Dragging a layer that was not selected yet selects and moves it in one go.
     const key = `!move-${Date.now()}`;
-    dragGesture(e, (dx, dy) => edit((d) => ({ ...d, layers: d.layers.map((l) => (l.id === hit.id ? { ...hit, cx: hit.cx + dx / zoom, cy: hit.cy + dy / zoom } : l)) }), key));
+    dragGesture(e, (dx, dy) => edit((d) => ({ ...d, layers: d.layers.map((l) => (l.id === hit.id ? { ...l, ...storedBox(d, l.id, { ...hit, cx: hit.cx + dx / zoom, cy: hit.cy + dy / zoom }) } : l)) }), key));
   };
 
   const drawAt = (e: PointerEvent, x0: number, y0: number) => {
@@ -189,7 +190,7 @@ export function Stage() {
       const s = scaleLayer({ ...sel, cx: 0, cy: 0 }, k);
       l = { ...s, cx: next.cx, cy: next.cy, rot: next.rot };
     } else if (isLine(sel)) l = { ...sel, cx: next.cx, cy: next.cy, w: next.w, rot: next.rot };
-    edit((d) => ({ ...d, layers: d.layers.map((q) => (q.id === sel.id ? l : q)) }), gestureKey());
+    edit((d) => ({ ...d, layers: d.layers.map((q) => (q.id === sel.id ? { ...l, ...storedBox(d, l.id, l), flipX: q.flipX, flipY: q.flipY } : q)) }), gestureKey());
   };
 
   return (

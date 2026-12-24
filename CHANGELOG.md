@@ -8,7 +8,8 @@ This project follows [Semantic Versioning](https://semver.org).
 
 **照片編輯器 Photo editor**
 
-- 裁切、拉直、旋轉、翻轉、調整大小 · Crop, straighten, rotate, flip, resize
+- 裁切、拉直、旋轉、調整大小 · Crop, straighten, rotate, resize
+- 只作用於下方圖層的翻轉圖層 · Flip layers that act on what lies beneath
 - 13 項調整與 10 種濾鏡 · 13 adjustments and 10 filters
 - 文字、箭頭、圖形、畫筆 · Text, arrows, shapes, pen
 - 可再編輯的馬賽克與模糊 · Mosaic and blur that stay editable

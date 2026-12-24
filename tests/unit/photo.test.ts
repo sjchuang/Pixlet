@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ImageLayer, PhotoDoc } from '../../src/photo/model';
-import { cropDoc, duplicateLayer, flipDoc, imageLayer, lineBox, lineEnds, moveLayer, penLayer, resizeDoc, rotateDoc90, straightenDoc } from '../../src/photo/ops';
+import { cropDoc, applyFlip, duplicateLayer, flipAll, flipLayer, imageLayer, lineBox, lineEnds, moveLayer, penLayer, resizeDoc, rotateDoc90, shownLayers, storedBox, straightenDoc } from '../../src/photo/ops';
 import { stitchDoc, stitchLayout } from '../../src/photo/stitch';
 import type { Asset } from '../../src/engine/assets';
 
@@ -24,10 +24,6 @@ describe('whole-picture edits', () => {
     expect(rotateDoc90(d, 1).layers[0]).toMatchObject({ cx: 200, cy: 0 });
     expect(rotateDoc90(d, -1).layers[0]).toMatchObject({ cy: 400 });
   });
-  it('flipping twice is the identity', () => {
-    expect(pick(flipDoc(flipDoc(doc(), 'x'), 'x'))).toEqual(pick(doc()));
-    expect(flipDoc(doc(), 'x').layers[0]).toMatchObject({ cx: 300, rot: -10, flipX: true });
-  });
   it('straightening back and forth is the identity', () => {
     expect(pick(straightenDoc(straightenDoc(doc(), 17), -17))).toEqual(pick(doc()));
   });
@@ -38,6 +34,39 @@ describe('whole-picture edits', () => {
   });
   it('resizes everything together', () => {
     expect(resizeDoc(doc(), 800, 400).layers[0]).toMatchObject({ cx: 200, cy: 120, w: 160, h: 80 });
+  });
+});
+
+describe('flip layers', () => {
+  const shown = (d: PhotoDoc) => pick({ ...d, layers: shownLayers(d) });
+  it('flips what is beneath and leaves the layers themselves alone', () => {
+    const d = flipAll(doc(), 'x');
+    expect(d.layers).toHaveLength(4);
+    expect(pick(d).slice(0, 3)).toEqual(pick(doc()));
+    expect(shown(d)[0]).toEqual({ cx: 300, cy: 60, rot: -10, flipX: true, flipY: false });
+    expect(shown(moveLayer(d, d.layers[3].id, 1)).slice(1)).toEqual(pick(doc()).slice(1));
+    expect(shown({ ...d, layers: d.layers.map((l) => (l.type === 'flip' ? { ...l, visible: false } : l)) })).toEqual(pick(doc()));
+  });
+  it('the same flip again takes it back, the other one joins it', () => {
+    expect(flipAll(flipAll(doc(), 'x'), 'x').layers).toHaveLength(3);
+    const both = flipAll(flipAll(doc(), 'x'), 'y');
+    expect(both.layers).toHaveLength(4);
+    expect(both.layers[3]).toMatchObject({ flipX: true, flipY: true, name: 'Flip both ways' });
+  });
+  it('whole-picture edits act on the flipped picture', () => {
+    const flipped = flipAll(doc(), 'x');
+    const baked = applyFlip(flipped, flipped.layers[3].id);
+    expect(baked.layers).toHaveLength(3);
+    for (const f of [(d: PhotoDoc) => rotateDoc90(d, 1), (d: PhotoDoc) => straightenDoc(d, 23), (d: PhotoDoc) => cropDoc(d, { x: 30, y: 10, w: 90, h: 70 }), (d: PhotoDoc) => resizeDoc(d, 800, 400)])
+      expect(shown(f(flipped))).toEqual(shown(f(baked)));
+  });
+  it('stacked and tilted flips can be undone and applied', () => {
+    const d = straightenDoc(flipAll(doc(), 'x'), 30);
+    d.layers.push({ ...flipLayer(d, 'y'), id: 'top', cy: 80 });
+    const at = shownLayers(d)[0];
+    const { cx, cy, rot } = storedBox(d, at.id, at);
+    expect([cx, cy, rot].map((n) => +n.toFixed(6))).toEqual([d.layers[0].cx, d.layers[0].cy, d.layers[0].rot].map((n) => +n.toFixed(6)));
+    expect(shown(applyFlip(d, 'top'))).toEqual(shown(d));
   });
 });
 

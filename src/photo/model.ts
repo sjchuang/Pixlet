@@ -47,7 +47,13 @@ export interface EffectLayer extends LayerBase {
   strength: number;
   ellipse: boolean;
 }
-export type Layer = ImageLayer | TextLayer | ShapeLayer | EffectLayer;
+/** Mirrors everything beneath it across the lines through its centre: `flipX` left to right, `flipY` top to bottom. */
+export interface FlipLayer extends LayerBase {
+  type: 'flip';
+}
+/** Layers with something of their own to draw. */
+export type DrawnLayer = ImageLayer | TextLayer | ShapeLayer | EffectLayer;
+export type Layer = DrawnLayer | FlipLayer;
 
 export interface PhotoDoc {
   width: number;

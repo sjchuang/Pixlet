@@ -5,7 +5,7 @@ import { t } from '../lib/i18n';
 import type { ProjectFile } from '../lib/project-file';
 import { canvasToBlob, makeCanvas, stripExt, uid } from '../lib/util';
 import type { Layer, PhotoDoc } from './model';
-import { addLayer, docFromAsset, imageLayer, patchLayer, usedAssets } from './ops';
+import { addLayer, applyFlip, docFromAsset, imageLayer, patchLayer, usedAssets } from './ops';
 import { renderPhoto } from './render';
 
 export type Tool = 'select' | 'crop' | 'text' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'pen' | 'mosaic' | 'blur';
@@ -76,11 +76,17 @@ export async function exportPhoto(type: 'image/png' | 'image/jpeg' | 'image/webp
   return blob;
 }
 
-/** Bakes a layer and the one beneath it into a single picture layer. */
+/** Bakes a layer and the one beneath it into a single picture layer. A flip is worked into everything beneath it instead. */
 export async function mergeDown(id: string) {
   const d = history.peek()!;
   const i = d.layers.findIndex((l) => l.id === id);
   if (i < 1) return;
+  if (d.layers[i].type === 'flip') {
+    history.commit(applyFlip(d, id));
+    selectedId.value = null;
+    return;
+  }
+  if (d.layers[i - 1].type === 'flip') return;
   const c = makeCanvas(1, 1);
   renderPhoto(c, { ...d, background: null, layers: [{ ...d.layers[i - 1], visible: true }, { ...d.layers[i], visible: true }] }, 1);
   const asset = await importImage(await canvasToBlob(c, 'image/png'), d.layers[i - 1].name);

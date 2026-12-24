@@ -1,5 +1,5 @@
 import { useSignal } from '@preact/signals';
-import { ChevronDown, ChevronUp, Copy, Droplets, Eye, EyeOff, Grid3x3, Layers2, Lock, LockOpen, Shapes, Trash2, Type } from 'lucide-preact';
+import { ChevronDown, ChevronUp, Copy, Droplets, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Grid3x3, Layers2, Lock, LockOpen, Shapes, Trash2, Type } from 'lucide-preact';
 import { assetViews } from '../engine/assets';
 import { t } from '../lib/i18n';
 import { Button, explain, notify } from '../ui/kit';
@@ -9,6 +9,7 @@ import { edit, history, mergeDown, selectedId, tool } from './store';
 
 function Thumb({ l }: { l: Layer }) {
   if (l.type === 'image') return <img src={assetViews.value[l.assetId]?.thumb} alt="" draggable={false} />;
+  if (l.type === 'flip') return l.flipY && !l.flipX ? <FlipHorizontal2 size={16} strokeWidth={1.7} /> : <FlipVertical2 size={16} strokeWidth={1.7} />;
   const Icon = l.type === 'text' ? Type : l.type === 'shape' ? Shapes : l.effect === 'blur' ? Droplets : Grid3x3;
   return <Icon size={16} strokeWidth={1.7} />;
 }
@@ -20,6 +21,7 @@ export function LayersPanel({ onDuplicate }: { onDuplicate: (id: string) => void
   const over = useSignal<string | null>(null);
   const sel = selectedId.value;
   const index = d.layers.findIndex((l) => l.id === sel);
+  const flip = d.layers[index]?.type === 'flip';
   const drop = (target: string) => {
     const id = dragging.peek();
     dragging.value = over.value = null;
@@ -33,7 +35,7 @@ export function LayersPanel({ onDuplicate }: { onDuplicate: (id: string) => void
           <Button small variant="ghost" icon={ChevronUp} title={t('上移', 'Move up')} disabled={index < 0 || index === d.layers.length - 1} onClick={() => edit((x) => moveLayer(x, sel!, index + 1))} testId="layer-up" />
           <Button small variant="ghost" icon={ChevronDown} title={t('下移', 'Move down')} disabled={index < 1} onClick={() => edit((x) => moveLayer(x, sel!, index - 1))} testId="layer-down" />
           <Button small variant="ghost" icon={Copy} title={t('複製', 'Duplicate')} disabled={index < 0} onClick={() => onDuplicate(sel!)} testId="layer-duplicate" />
-          <Button small variant="ghost" icon={Layers2} title={t('向下合併', 'Merge down')} disabled={index < 1} onClick={() => mergeDown(sel!).catch((e) => notify(explain(e), 'error'))} testId="layer-merge" />
+          <Button small variant="ghost" icon={Layers2} title={flip ? t('套用到下方圖層', 'Apply to the layers beneath') : t('向下合併', 'Merge down')} disabled={index < 1 || (!flip && d.layers[index - 1].type === 'flip')} onClick={() => mergeDown(sel!).catch((e) => notify(explain(e), 'error'))} testId="layer-merge" />
           <Button small variant="ghost" icon={Trash2} title={t('刪除', 'Delete')} disabled={index < 0} onClick={() => edit((x) => removeLayer(x, sel!))} testId="layer-delete" />
         </div>
       </header>

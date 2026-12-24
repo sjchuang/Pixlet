@@ -56,6 +56,52 @@ test('rotates, flips, crops and resizes', async ({ page }) => {
   await expect(page.getByTestId('undo')).toBeDisabled();
 });
 
+test('a flip layer mirrors only what lies beneath it', async ({ page }) => {
+  const canvas = page.getByTestId('photo-canvas');
+  const rows = page.getByTestId('layer-row');
+  await expect.poll(async () => (await pixel(canvas, 0.03, 0.03))[0]).toBeGreaterThan(200);
+  const orange = await pixel(canvas, 0.03, 0.03);
+  const isRed = async (x: number) => { const [r, g, b] = await pixel(canvas, x, 0.5); return Math.abs(r - 239) < 8 && Math.abs(g - 68) < 8 && Math.abs(b - 68) < 8; };
+
+  // A thick red line down the left side, then a flip above it.
+  await page.getByTestId('tool-line').click();
+  await page.getByRole('slider', { name: '粗細' }).fill('50');
+  await drag(page, await at(canvas, 0.2, 0.3), await at(canvas, 0.2, 0.7));
+  await expect.poll(() => isRed(0.2)).toBe(true);
+  await page.keyboard.press('Escape');
+  await page.getByTestId('flip-x').click();
+  await expect(rows).toHaveCount(3);
+  await expect(rows.first()).toContainText('水平翻轉');
+  await expect.poll(() => isRed(0.8)).toBe(true);
+  expect(await isRed(0.2)).toBe(false);
+  near(await pixel(canvas, 0.97, 0.03), orange);
+
+  // Moved beneath the line, it flips only the photo.
+  await rows.first().click();
+  await page.getByTestId('layer-down').click();
+  await expect.poll(() => isRed(0.2)).toBe(true);
+  expect(await isRed(0.8)).toBe(false);
+  near(await pixel(canvas, 0.97, 0.03), orange);
+  await page.getByTestId('layer-up').click();
+  await expect.poll(() => isRed(0.8)).toBe(true);
+
+  // Flipped layers are still grabbed and dragged where they appear.
+  await drag(page, await at(canvas, 0.8, 0.5), await at(canvas, 0.6, 0.5));
+  await expect.poll(() => isRed(0.6)).toBe(true);
+
+  await rows.first().getByRole('button', { name: '隱藏' }).click();
+  await expect.poll(() => isRed(0.4)).toBe(true);
+  near(await pixel(canvas, 0.03, 0.03), orange);
+  await rows.first().getByRole('button', { name: '顯示' }).click();
+
+  // Applying it leaves the same picture without the extra layer.
+  await rows.first().click();
+  await page.getByTestId('layer-merge').click();
+  await expect(rows).toHaveCount(2);
+  await expect.poll(() => isRed(0.6)).toBe(true);
+  near(await pixel(canvas, 0.97, 0.03), orange);
+});
+
 test('straightening leaves no empty corners', async ({ page }) => {
   await page.getByTestId('tool-crop').click();
   await setSlider(page.getByTestId('straighten'), 12);

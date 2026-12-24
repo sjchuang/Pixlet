@@ -1,9 +1,10 @@
 import { type Asset } from '../engine/assets';
 import { NEUTRAL } from '../engine/color';
 import { DEFAULT_TEXT, type TextStyle, layoutText } from '../engine/text';
-import { type Rect, normDeg, rotatePoint } from '../lib/geometry';
+import { type Box, type Rect, normDeg, rotatePoint } from '../lib/geometry';
+import { t } from '../lib/i18n';
 import { uid } from '../lib/util';
-import type { EffectLayer, ImageLayer, Layer, PhotoDoc, ShapeKind, ShapeLayer, TextLayer } from './model';
+import type { DrawnLayer, EffectLayer, FlipLayer, ImageLayer, Layer, PhotoDoc, ShapeKind, ShapeLayer, TextLayer } from './model';
 
 const base = (name: string) => ({
   id: uid(), name, visible: true, locked: false, opacity: 1, blend: 'source-over' as const, flipX: false, flipY: false, rot: 0,
@@ -88,9 +89,67 @@ export function moveLayer(d: PhotoDoc, id: string, to: number): PhotoDoc {
 export function duplicateLayer(d: PhotoDoc, id: string): { doc: PhotoDoc; id: string } {
   const i = d.layers.findIndex((l) => l.id === id);
   if (i < 0) return { doc: d, id };
-  const off = Math.min(d.width, d.height) * 0.03;
+  // A flip's position is its mirror line, so its copy stays put.
+  const off = d.layers[i].type === 'flip' ? 0 : Math.min(d.width, d.height) * 0.03;
   const copy = { ...d.layers[i], id: uid(), cx: d.layers[i].cx + off, cy: d.layers[i].cy + off };
   return { doc: { ...d, layers: [...d.layers.slice(0, i + 1), copy, ...d.layers.slice(i + 1)] }, id: copy.id };
+}
+
+/* ---- flips ---- */
+
+const flipName = (x: boolean, y: boolean) => (x && y ? t('水平與垂直翻轉', 'Flip both ways') : y ? t('垂直翻轉', 'Flip vertically') : t('水平翻轉', 'Flip horizontally'));
+
+export function flipLayer(d: PhotoDoc, axis: 'x' | 'y'): FlipLayer {
+  return { ...base(flipName(axis === 'x', axis === 'y')), type: 'flip', flipX: axis === 'x', flipY: axis === 'y', cx: d.width / 2, cy: d.height / 2, w: d.width, h: d.height };
+}
+
+/** Switches one direction of a flip. Its name follows along unless the user chose their own. */
+export function toggleFlip(l: FlipLayer, axis: 'x' | 'y'): FlipLayer {
+  const next = { ...l, flipX: l.flipX !== (axis === 'x'), flipY: l.flipY !== (axis === 'y') };
+  return l.name === flipName(l.flipX, l.flipY) ? { ...next, name: flipName(next.flipX, next.flipY) } : next;
+}
+
+/** Flips all there is now. A flip already on top is changed rather than covered by another; one that no longer does anything goes away. */
+export function flipAll(d: PhotoDoc, axis: 'x' | 'y'): PhotoDoc {
+  const top = d.layers[d.layers.length - 1];
+  const centred = top && Math.abs(top.cx - d.width / 2) < 0.5 && Math.abs(top.cy - d.height / 2) < 0.5 && top.rot % 180 === 0;
+  if (top?.type !== 'flip' || !top.visible || top.locked || !centred) return addLayer(d, flipLayer(d, axis));
+  const next = toggleFlip(top, axis);
+  return { ...d, layers: [...d.layers.slice(0, -1), ...(next.flipX || next.flipY ? [next] : [])] };
+}
+
+type Placed = Box & Pick<Layer, 'flipX' | 'flipY'>;
+function mirror<T extends Placed>(l: T, f: FlipLayer): T {
+  let { cx, cy, rot, flipX, flipY } = l;
+  const [x, y] = rotatePoint(cx - f.cx, cy - f.cy, -f.rot);
+  const [mx, my] = rotatePoint(f.flipX ? -x : x, f.flipY ? -y : y, f.rot);
+  [cx, cy] = [f.cx + mx, f.cy + my];
+  if (f.flipX) [flipX, rot] = [!flipX, 2 * f.rot - rot];
+  if (f.flipY) [flipY, rot] = [!flipY, 2 * f.rot - rot];
+  return { ...l, cx, cy, rot: normDeg(rot), flipX, flipY };
+}
+
+/** The flips that act on a layer, nearest first. */
+const flipsAbove = (d: PhotoDoc, index: number) => d.layers.slice(index + 1).filter((l): l is FlipLayer => l.type === 'flip' && l.visible);
+
+/** Layers as they appear in the picture, with every flip worked into those beneath it. */
+export const shownLayers = (d: PhotoDoc): DrawnLayer[] =>
+  d.layers.flatMap((l, i) => (l.type === 'flip' ? [] : [flipsAbove(d, i).reduce(mirror, l as DrawnLayer)]));
+
+/** Turns a layer's place in the picture back into the place to store, undoing the flips above it. */
+export function storedBox(d: PhotoDoc, id: string, shown: Box): Box {
+  const flips = flipsAbove(d, d.layers.findIndex((l) => l.id === id)).reverse();
+  const { cx, cy, w, h, rot } = flips.reduce(mirror, { ...shown, flipX: false, flipY: false } as Placed);
+  return { cx, cy, w, h, rot };
+}
+
+/** Works a flip into the layers beneath it for good and drops the flip itself. */
+export function applyFlip(d: PhotoDoc, id: string): PhotoDoc {
+  const i = d.layers.findIndex((l) => l.id === id);
+  const f = d.layers[i];
+  if (f?.type !== 'flip') return d;
+  // Another flip beneath keeps mirroring what is under it, across a line that has itself been mirrored.
+  return { ...d, layers: [...d.layers.slice(0, i).map((l) => (l.type === 'flip' ? { ...mirror(l, f), flipX: l.flipX, flipY: l.flipY } : mirror(l, f))), ...d.layers.slice(i + 1)] };
 }
 
 /* ---- whole picture ---- */
@@ -128,16 +187,6 @@ export function straightenDoc(d: PhotoDoc, deg: number): PhotoDoc {
   };
 }
 
-export function flipDoc(d: PhotoDoc, axis: 'x' | 'y'): PhotoDoc {
-  return {
-    ...d,
-    layers: mapLayers(d, (l) => ({
-      ...l, rot: normDeg(-l.rot),
-      ...(axis === 'x' ? { cx: d.width - l.cx, flipX: !l.flipX } : { cy: d.height - l.cy, flipY: !l.flipY }),
-    })),
-  };
-}
-
 export function scaleLayer(l: Layer, kx: number, ky = kx): Layer {
   const k = Math.sqrt(kx * ky);
   const s = { ...l, cx: l.cx * kx, cy: l.cy * ky, w: l.w * kx, h: l.h * ky };
@@ -148,6 +197,7 @@ export function scaleLayer(l: Layer, kx: number, ky = kx): Layer {
   }
   if (s.type === 'shape') return { ...s, strokeWidth: s.strokeWidth * k, radius: s.radius * k, ...(isLine(s) ? { h: s.strokeWidth * k } : {}) };
   if (s.type === 'effect') return { ...s, strength: s.strength * k };
+  if (s.type === 'flip') return s;
   return { ...s, radius: s.radius * k };
 }
 
