@@ -10,7 +10,7 @@ import { lang, setLang, t } from '../lib/i18n';
 import { type ProjectKind, unpackProject } from '../lib/project-file';
 import * as photo from '../photo/store';
 import * as video from '../video/store';
-import { RestartButton, UpdateLink } from './Updates';
+import { UpdatePill, UpdateLink } from './Updates';
 import { Button, Modal, explain, notify } from './kit';
 
 export async function openProjectFile(file: Blob) {
@@ -69,7 +69,7 @@ export function Home() {
     <div class="home">
       <header>
         <div class="brand"><img src="./icon.svg" alt="" width={34} height={34} /><h1>Pixlet</h1></div>
-        <div class="row"><RestartButton /><Button icon={Languages} variant="ghost" onClick={() => setLang(lang.peek() === 'zh' ? 'en' : 'zh')} testId="toggle-lang">{lang.value === 'zh' ? 'English' : '中文'}</Button></div>
+        <div class="row"><UpdatePill /><Button icon={Languages} variant="ghost" onClick={() => setLang(lang.peek() === 'zh' ? 'en' : 'zh')} testId="toggle-lang">{lang.value === 'zh' ? 'English' : '中文'}</Button></div>
       </header>
       <main>
         <h2>{t('今天想做什麼？', 'What are you making today?')}</h2>

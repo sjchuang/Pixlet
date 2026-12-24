@@ -2,8 +2,8 @@ import { type Page, expect, test } from '@playwright/test';
 import { choose, open } from './helpers';
 
 /** Stands in for the desktop shell, answering the page's update commands. */
-async function shell(page: Page, answer: { version: string; kind: string } | null) {
-  await page.addInitScript((found) => {
+async function shell(page: Page, answer: { version: string; kind: string } | null, failFirst = false) {
+  await page.addInitScript(({ found, failFirst }) => {
     const calls: string[] = [];
     const callbacks = new Map<number, (m: unknown) => void>();
     let finish = () => {};
@@ -18,6 +18,7 @@ async function shell(page: Page, answer: { version: string; kind: string } | nul
           calls.push(name);
           if (name === 'update_check') return found;
           if (name === 'update_download') {
+            if (failFirst && calls.filter((c) => c === name).length === 1) throw 'connection lost';
             callbacks.get(args.onProgress!.id)!({ index: 0, message: 0.4 });
             await new Promise<void>((r) => (finish = r));
           }
@@ -25,7 +26,7 @@ async function shell(page: Page, answer: { version: string; kind: string } | nul
         },
       },
     });
-  }, answer);
+  }, { found: answer, failFirst });
 }
 const calls = (page: Page) => page.evaluate(() => (window as unknown as { calls: string[] }).calls);
 
@@ -38,8 +39,9 @@ test('downloads an update in the background, then restarts on request with work 
   await page.getByTestId('start-photo').click();
   await choose(page, page.getByTestId('empty-open'), ['photo.png']);
   await expect(page.getByTestId('layer-row')).toHaveCount(1);
+  await expect(page.getByTestId('update-progress')).toHaveText('Downloading v9.9.9 · 40%');
   await page.evaluate(() => (window as unknown as { finishDownload: () => void }).finishDownload());
-  await expect(page.getByTestId('restart-update')).toHaveText('Restart to update');
+  await expect(page.getByTestId('restart-update')).toHaveText('Restart to update to v9.9.9');
   expect(await calls(page)).not.toContain('update_install');
 
   await page.getByTestId('flip-x').click();
@@ -65,4 +67,13 @@ test('says so when there is nothing new', async ({ page }) => {
   await shell(page, null);
   await open(page, null);
   await expect(page.getByTestId('update-status')).toHaveText('You have the latest version', { timeout: 10_000 });
+});
+
+test('offers another try when the download fails', async ({ page }) => {
+  await shell(page, { version: '9.9.9', kind: 'portable' }, true);
+  await open(page, null);
+  await page.getByTestId('retry-update').click({ timeout: 10_000 });
+  await expect(page.getByTestId('update-progress')).toBeVisible();
+  await page.evaluate(() => (window as unknown as { finishDownload: () => void }).finishDownload());
+  await expect(page.getByTestId('restart-update')).toBeVisible();
 });
