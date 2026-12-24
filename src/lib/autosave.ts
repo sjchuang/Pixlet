@@ -77,3 +77,8 @@ export async function deleteDraft(id: string) {
   const d = await openDb();
   await done(d.transaction('projects', 'readwrite').objectStore('projects').delete(id));
 }
+
+/** Each editor's pending save, registered at start-up. */
+export const flushes: (() => Promise<boolean>)[] = [];
+/** Saves both editors' drafts now. False if either could not be saved. */
+export const saveDrafts = async () => (await Promise.all(flushes.map((f) => f()))).every(Boolean);

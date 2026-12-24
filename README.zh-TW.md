@@ -53,6 +53,8 @@ pixlet
 
 64 位元 Windows 會開啟桌面程式。macOS 和 Linux 會在瀏覽器開啟，程式仍然在自己的電腦上執行。如果 Linux 不允許直接用 pip 安裝，請改用 `pipx install pixlet`。
 
+Pixlet 會自動檢查並在背景下載新版本。下載完成後會出現「重新啟動以更新」按鈕，開啟中的作品會先保存成草稿，重新啟動後就能接著編輯。在首頁下方的版本資訊可以關閉自動檢查。用 pip 安裝的版本請執行 `pip install -U pixlet` 更新。
+
 **自行下載**：到 [Releases](https://github.com/sjchuang/pixlet/releases) 選擇檔案。
 
 | 檔案 | 說明 |

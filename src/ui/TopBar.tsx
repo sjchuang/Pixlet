@@ -8,6 +8,7 @@ import { t } from '../lib/i18n';
 import { type ProjectKind, packProject } from '../lib/project-file';
 import * as photo from '../photo/store';
 import * as video from '../video/store';
+import { RestartButton } from './Updates';
 import { Button, explain, notify } from './kit';
 
 export async function saveProjectFile(kind: ProjectKind) {
@@ -36,6 +37,7 @@ export function TopBar<T>({ kind, title, history, hasContent, onExport, children
       </div>
       {hasContent && <input class="doc-title" aria-label={t('專案名稱', 'Project name')} value={title.value} onChange={(e) => (title.value = (e.target as HTMLInputElement).value)} />}
       <div class="row tight end">
+        <RestartButton />
         <Button icon={Save} variant="ghost" title={t('儲存專案檔 (Ctrl+S)', 'Save project file (Ctrl+S)')} disabled={!hasContent} onClick={() => void saveProjectFile(kind)} testId="save-project">{t('儲存專案', 'Save project')}</Button>
         <Button icon={Download} variant="primary" disabled={!hasContent} title={t('匯出 (Ctrl+E)', 'Export (Ctrl+E)')} onClick={onExport} testId="open-export">{t('匯出', 'Export')}</Button>
       </div>

@@ -58,6 +58,13 @@ jobs:
           Set-ItemProperty -Path $key -Name '*' -Value '--remote-debugging-port=9222 --autoplay-policy=no-user-gesture-required'
           ./install.ps1 -From release
           node scripts/smoke-windows.mjs "$env:LOCALAPPDATA/Pixlet/pixlet.exe" smoke
+      - name: Update the installed and the portable program
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          node scripts/update-windows.mjs "$env:LOCALAPPDATA/Pixlet/pixlet.exe" (Get-Item release/*-setup.exe).FullName smoke/update-installed.png
+          New-Item -ItemType Directory portable | Out-Null
+          Copy-Item release/*-portable.exe portable/Pixlet-test.exe
+          node scripts/update-windows.mjs portable/Pixlet-test.exe (Get-Item release/*-portable.exe).FullName smoke/update-portable.png
       - name: Open the portable program and the pip package
         run: |
           $PSNativeCommandUseErrorActionPreference = $true

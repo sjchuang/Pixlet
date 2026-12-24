@@ -30,6 +30,7 @@ The first release.
 
 - Windows installer, portable program, one-line install
 - `pip install pixlet` on Windows, macOS and Linux
+- Automatic updates for the Windows program
 
 **Languages**
 

@@ -13,6 +13,12 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+# Windows' own TLS, which also follows the system's certificates.
+ureq = { version = "3", default-features = false, features = ["native-tls"] }
 
 [profile.release]
 codegen-units = 1

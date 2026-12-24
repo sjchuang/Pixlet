@@ -10,6 +10,7 @@ import { lang, setLang, t } from '../lib/i18n';
 import { type ProjectKind, unpackProject } from '../lib/project-file';
 import * as photo from '../photo/store';
 import * as video from '../video/store';
+import { RestartButton, UpdateLink } from './Updates';
 import { Button, Modal, explain, notify } from './kit';
 
 export async function openProjectFile(file: Blob) {
@@ -68,7 +69,7 @@ export function Home() {
     <div class="home">
       <header>
         <div class="brand"><img src="./icon.svg" alt="" width={34} height={34} /><h1>Pixlet</h1></div>
-        <Button icon={Languages} variant="ghost" onClick={() => setLang(lang.peek() === 'zh' ? 'en' : 'zh')} testId="toggle-lang">{lang.value === 'zh' ? 'English' : '中文'}</Button>
+        <div class="row"><RestartButton /><Button icon={Languages} variant="ghost" onClick={() => setLang(lang.peek() === 'zh' ? 'en' : 'zh')} testId="toggle-lang">{lang.value === 'zh' ? 'English' : '中文'}</Button></div>
       </header>
       <main>
         <h2>{t('今天想做什麼？', 'What are you making today?')}</h2>
@@ -103,7 +104,7 @@ export function Home() {
           ))}
         </div>
       </main>
-      <footer>Pixlet {version} · {t('開源軟體，檔案都在你的電腦上處理', 'Open source. Your files never leave your computer.')} · {backendName.value} · <button type="button" class="link" onClick={() => void showNotices()}>{t('授權聲明', 'Licences')}</button></footer>
+      <footer><span>Pixlet {version} · <UpdateLink />{t('開源軟體，檔案都在你的電腦上處理', 'Open source. Your files never leave your computer.')} · {backendName.value} · <button type="button" class="link" onClick={() => void showNotices()}>{t('授權聲明', 'Licences')}</button></span></footer>
       {notices.value !== null && <Modal wide title={t('授權聲明', 'Licences')} onClose={() => (notices.value = null)}><pre class="notices-text">{notices.value}</pre></Modal>}
     </div>
   );

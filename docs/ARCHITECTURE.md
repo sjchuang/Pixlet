@@ -9,7 +9,7 @@ src/
   ui/       shared controls, home screen
   photo/    photo editor
   video/    video editor
-src-tauri/  desktop window and installer
+src-tauri/  desktop window, installer and updates
 ```
 
 ## Shared engine
@@ -38,3 +38,7 @@ During playback the audio clock leads. Frames may be skipped to keep up; sound i
 ## Project files
 
 A `.pixlet` file is `PIXLET01`, a 4-byte header length, a JSON header, then the imported files' bytes. Recent projects are also autosaved to IndexedDB.
+
+## Updates
+
+The desktop program asks GitHub for the latest release (`src-tauri/src/update.rs`), downloads the matching file and checks it against the SHA-256 digest GitHub lists. The installed program then runs the new installer; the portable one renames itself aside and moves the new file into place. The page (`lib/update.ts`) only starts each step and shows how it goes.

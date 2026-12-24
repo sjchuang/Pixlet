@@ -1,7 +1,7 @@
 import { effect } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import { screen } from '../app-state';
-import { saveDraft } from '../lib/autosave';
+import { flushes, saveDraft } from '../lib/autosave';
 import { t } from '../lib/i18n';
 import type { ProjectFile } from '../lib/project-file';
 import { PhotoEditor } from '../photo/PhotoEditor';
@@ -17,19 +17,28 @@ let warned = false;
 function autosave(store: { history: { value: unknown }; title: { value: string }; draftId: { current: string }; toProject: () => ProjectFile | null }) {
   let timer = 0;
   let pending = false;
+  let saving: Promise<boolean> = Promise.resolve(true);
   const flush = () => {
     clearTimeout(timer);
-    if (!pending) return;
+    if (pending) saving = save();
+    return saving;
+  };
+  const save = async () => {
     pending = false;
     const p = store.toProject();
-    if (!p || (p.kind === 'video' && !p.assets.length && !(p.doc as { tracks: { clips: unknown[] }[] }).tracks.some((x) => x.clips.length))) return;
-    saveDraft(store.draftId.current, p).catch((e) => {
+    if (!p || (p.kind === 'video' && !p.assets.length && !(p.doc as { tracks: { clips: unknown[] }[] }).tracks.some((x) => x.clips.length))) return true;
+    try {
+      await saveDraft(store.draftId.current, p);
+      return true;
+    } catch (e) {
       console.warn('autosave', e);
-      if (warned) return;
+      if (warned) return false;
       warned = true;
       notify(t('無法自動保存，磁碟空間可能不足。請記得手動儲存專案檔。', 'Autosave failed, perhaps for lack of disk space. Please save a project file yourself.'), 'error');
-    });
+      return false;
+    }
   };
+  flushes.push(flush);
   effect(() => {
     void store.history.value;
     void store.title.value;
@@ -38,10 +47,10 @@ function autosave(store: { history: { value: unknown }; title: { value: string }
     timer = window.setTimeout(flush, 1000);
   });
   effect(() => {
-    if (screen.value === 'home') flush();
+    if (screen.value === 'home') void flush();
   });
-  document.addEventListener('visibilitychange', () => document.hidden && flush());
-  window.addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', () => document.hidden && void flush());
+  window.addEventListener('pagehide', () => void flush());
 }
 export function startAutosave() {
   autosave(photo);

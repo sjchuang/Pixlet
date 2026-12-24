@@ -32,6 +32,8 @@ pixlet
 
 On 64-bit Windows this opens the desktop program. On macOS and Linux it opens in your browser, still running on your own computer. If your Linux does not let pip install programs, use `pipx install pixlet`.
 
+Pixlet looks for new versions by itself and downloads them in the background. When one is ready, a **Restart to update** button appears; your open work is saved and comes back as a draft. The version line on the home screen turns this off. Copies installed with pip are updated with `pip install -U pixlet`.
+
 **Download** the portable program, the installer or the web build from [Releases](https://github.com/sjchuang/pixlet/releases). The programs are not code-signed yet, so Windows may show a SmartScreen warning the first time: choose **More info**, then **Run anyway**.
 
 In a browser, Pixlet works best in current Chrome or Edge.
