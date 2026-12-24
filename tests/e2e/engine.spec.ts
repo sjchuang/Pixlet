@@ -45,9 +45,9 @@ test('streams an export straight into the chosen file', async ({ page }) => {
   await page.getByTestId('export-format').selectOption('webm');
   await page.getByTestId('export-size').selectOption('360');
   await page.getByTestId('do-export').click();
-  await expect(page.locator('.notice')).toContainText('Exported a.webm', { timeout: 60_000 });
+  await expect(page.locator('.notice')).toContainText('Exported New Project.webm', { timeout: 60_000 });
   const info = await page.evaluate(async () => {
-    const f = await (await (await navigator.storage.getDirectory()).getFileHandle('a.webm')).getFile();
+    const f = await (await (await navigator.storage.getDirectory()).getFileHandle('New Project.webm')).getFile();
     const v = document.createElement('video');
     v.src = URL.createObjectURL(f);
     await new Promise((r) => (v.onloadedmetadata = r));

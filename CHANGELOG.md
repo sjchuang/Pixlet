@@ -2,6 +2,14 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+**Video editor**
+
+- Point at a gap on the timeline to delete it and join the clips on either side
+- The camera button is now **Screenshot**: it saves the current frame straight to Downloads, named by date and time
+- New videos are called "New Project", then "New Project (1)" and so on, instead of taking the first file's name
+
 ## [0.1.0] - 2026-12-24
 
 The first release.

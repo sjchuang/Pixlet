@@ -106,7 +106,7 @@ function Transport() {
         <Button icon={SkipForward} variant="ghost" title={t('跳到結尾 (End)', 'To end (End)')} onClick={() => player.seek(duration.peek())} />
       </div>
       <div class="row tight end">
-        <Button icon={Camera} variant="ghost" title={t('將這一格存成圖片', 'Save this frame as a picture')} disabled={!duration.value} onClick={() => void snapshot('file')} />
+        <Button icon={Camera} variant="ghost" title={t('截圖並存到「下載」資料夾', 'Save a screenshot to Downloads')} disabled={!duration.value} onClick={() => void snapshot('file')} testId="screenshot"><span class="wide-only">{t('截圖', 'Screenshot')}</span></Button>
         <Button icon={ImageDown} variant="ghost" title={t('在照片編輯器開啟這一格', 'Open this frame in the photo editor')} disabled={!duration.value} onClick={() => void snapshot('photo')} testId="frame-to-photo" />
         <Button icon={Maximize} variant="ghost" title={t('全螢幕預覽', 'Full-screen preview')} onClick={() => void document.querySelector('.preview')?.requestFullscreen()} />
       </div>

@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { type Clip, type VideoClip, type VideoProject, clipEnd } from '../../src/video/model';
 import { gainAt } from '../../src/video/mixer';
 import {
-  clipFromAsset, closeGaps, detachAudio, findClip, frameSize, insertClip, moveClip, nearestGap, newProject, patchClip, projectDuration, removeClip, setSpeed, sourceTime, splitClip,
+  clipFromAsset, closeGapBefore, closeGaps, detachAudio, findClip, frameSize, insertClip, moveClip, nearestGap, newProject, patchClip, projectDuration, removeClip, setSpeed, sourceTime, splitClip,
   textClip, trimClip, visibleAt,
 } from '../../src/video/ops';
+import { freeName } from '../../src/lib/util';
 import { exportSizes, outputSize } from '../../src/video/exporter';
 
 const video = (duration = 10) => clipFromAsset({ id: 'v', name: 'v.mp4', kind: 'video', duration }) as VideoClip;
@@ -69,6 +70,14 @@ describe('editing clips', () => {
     expect(spans(removeClip(p, ids[1]))).toEqual([[0, 4], [10, 12]]);
     expect(spans(closeGaps(removeClip(p, ids[1]), p.tracks[1].id))).toEqual([[0, 4], [4, 6]]);
   });
+  it('closes one gap and keeps the others', () => {
+    const { p, ids } = setup(4, 6, 2);
+    const q = moveClip(moveClip(p, ids[2], 20), ids[1], 7);
+    expect(spans(q)).toEqual([[0, 4], [7, 13], [20, 22]]);
+    expect(spans(closeGapBefore(q, ids[1]))).toEqual([[0, 4], [4, 10], [17, 19]]);
+    expect(spans(closeGapBefore(q, ids[2]))).toEqual([[0, 4], [7, 13], [13, 15]]);
+    expect(spans(closeGapBefore(moveClip(p, ids[0], 30), ids[1]))).toEqual([[0, 6], [6, 8], [26, 30]]);
+  });
   it('speed changes ripple through touching clips but leave gaps alone', () => {
     const { p, ids } = setup(4, 6, 2);
     expect(spans(setSpeed(p, ids[0], 2))).toEqual([[0, 2], [2, 8], [8, 10]]);
@@ -115,6 +124,12 @@ describe('what is on screen', () => {
     expect(visibleAt(q, 3.5).map((v) => v.clip.type)).toEqual(['video', 'text']);
     expect(projectDuration(q)).toBe(6);
   });
+});
+
+it('numbers names that are taken', () => {
+  expect(freeName('New Project', ['a'])).toBe('New Project');
+  expect(freeName('New Project', ['New Project', 'New Project (2)'])).toBe('New Project (1)');
+  expect(freeName('New Project', ['New Project', 'New Project (1)'])).toBe('New Project (2)');
 });
 
 it('fades shape the volume', () => {

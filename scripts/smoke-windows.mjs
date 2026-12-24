@@ -2,7 +2,8 @@
 // Usage: node scripts/smoke-windows.mjs <path to pixlet.exe> <output folder> [--open-only]
 import { chromium } from '@playwright/test';
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ALL_FORMATS, BufferSource, Input } from 'mediabunny';
 
@@ -59,6 +60,19 @@ const run = async () => {
   await page.getByTestId('play').click();
   await page.waitForTimeout(500);
   await page.screenshot({ path: join(out, 'video.png') });
+
+  // Playwright takes over downloads when it connects; hand them back, so the file lands where a user's would.
+  await (await browser.newBrowserCDPSession()).send('Browser.setDownloadBehavior', { behavior: 'default' });
+  const downloads = join(homedir(), 'Downloads');
+  const shots = () => (existsSync(downloads) ? readdirSync(downloads) : []).filter((n) => /^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d.*\.png$/.test(n));
+  const old = shots();
+  await page.getByTestId('screenshot').click();
+  let shot;
+  for (let i = 0; i < 20 && !shot; i++) {
+    await page.waitForTimeout(500);
+    shot = shots().find((n) => !old.includes(n));
+  }
+  check(shot && readFileSync(join(downloads, shot)).toString('latin1', 1, 4) === 'PNG', `saves a screenshot to Downloads (${shot})`);
 
   // The native save dialog, answered from the keyboard.
   const saved = join(out, 'smoke.pixlet');

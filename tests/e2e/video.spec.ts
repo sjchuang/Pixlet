@@ -72,6 +72,49 @@ test('splits, trims, ripple-deletes and undoes', async ({ page }) => {
   expect(await total(page)).toBeCloseTo(7, 1);
 });
 
+test('deletes a gap from the button that appears over it', async ({ page }) => {
+  await addTwo(page);
+  await seek(page, 2);
+  await page.getByTestId('split').click();
+  await page.getByTestId('delete-clip').click();
+  expect(await total(page)).toBeCloseTo(7, 1);
+  const button = page.getByTestId('close-gap');
+  await expect(page.getByTestId('gap')).toHaveCount(1);
+  await expect(button).toHaveCSS('opacity', '0');
+  const gap = await at(page.getByTestId('gap'), 0.2, 0.5);
+  await page.mouse.move(gap.x, gap.y);
+  await expect(button).toHaveCSS('opacity', '1');
+  // Pressing beside the button still moves the playhead.
+  await page.mouse.click(gap.x, gap.y);
+  expect((await clock(page))[0]).toBeCloseTo(2.4, 1);
+  await button.click();
+  await expect(page.getByTestId('gap')).toHaveCount(0);
+  expect(await total(page)).toBeCloseTo(5, 1);
+  await page.getByTestId('undo').click();
+  await expect(page.getByTestId('gap')).toHaveCount(1);
+});
+
+test('saves a screenshot named by date and time', async ({ page }) => {
+  await choose(page, page.getByTestId('import-media'), ['blue.webm']);
+  await expect(clips(page)).toHaveCount(1);
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('screenshot').click()]);
+  expect(file.suggestedFilename()).toMatch(/^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d\.png$/);
+  const png = await readFile(await file.path());
+  expect([png.toString('latin1', 1, 4), png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual(['PNG', 1920, 1080]);
+  await expect(page.locator('.notice')).toContainText(file.suggestedFilename());
+});
+
+test('names new projects without repeating one in the list', async ({ page }) => {
+  const name = page.locator('.doc-title');
+  for (const expected of ['New Project', 'New Project (1)', 'New Project (2)']) {
+    await choose(page, page.getByTestId('import-media'), ['blue.webm']);
+    await expect(clips(page)).toHaveCount(1);
+    await expect(name).toHaveValue(expected);
+    await page.getByTestId('go-home').click();
+    await page.getByTestId('start-video').click();
+  }
+});
+
 test('copies and pastes clips like Ctrl+D', async ({ page }) => {
   await addTwo(page);
   const layout = () => clips(page).evaluateAll((els) => els.map((e) => [e.offsetLeft, e.offsetWidth]).sort((a, b) => a[0] - b[0]));

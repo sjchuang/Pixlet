@@ -1,10 +1,10 @@
 import { computed, effect, signal } from '@preact/signals';
 import { type Asset, getAsset, importImage, registerImage, putAsset, toMeta } from '../engine/assets';
 import { buildViews, importMedia } from '../engine/media';
+import { listDrafts, saveDrafts } from '../lib/autosave';
 import { History } from '../lib/history';
-import { t } from '../lib/i18n';
 import type { ProjectFile } from '../lib/project-file';
-import { stripExt, uid } from '../lib/util';
+import { freeName, uid } from '../lib/util';
 import type { Clip, VideoProject } from './model';
 import { clipFromAsset, findClip, insertClip, newProject, patchClip, projectDuration, usedMedia } from './ops';
 import { player, time } from './player';
@@ -34,10 +34,21 @@ effect(() => {
   if (time.peek() > duration.value) player.seek(duration.value);
 });
 
+const DEFAULT_TITLE = 'New Project';
+/** Numbers a new project's name when a recent draft already has it. */
+async function numberTitle() {
+  const id = draftId.current;
+  // The project just left may still be on its way into the list.
+  await saveDrafts();
+  const taken = (await listDrafts()).filter((d) => d.id !== id).map((d) => d.name);
+  if (draftId.current === id && title.peek() === DEFAULT_TITLE) title.value = freeName(DEFAULT_TITLE, taken);
+}
+
 export function ensureProject(): VideoProject {
   if (!history.peek()) {
     history.reset(newProject());
-    title.value = t('未命名影片', 'Untitled video');
+    title.value = DEFAULT_TITLE;
+    void numberTitle().catch((e) => console.warn('drafts', e));
   }
   return history.peek()!;
 }
@@ -63,7 +74,6 @@ export async function importFile(f: MediaFile, onConvert?: (ratio: number) => vo
 
 /** Puts an asset in the bin and, unless told otherwise, on the timeline. */
 export function addAsset(a: Asset, at: number | 'end' | null = 'end', trackId?: string) {
-  const fresh = !history.peek() || (projectDuration(history.peek()!) === 0 && !history.peek()!.media.length);
   edit((p) => {
     const next = p.media.includes(a.id) ? p : { ...p, media: [...p.media, a.id] };
     if (at === null) return next;
@@ -71,7 +81,6 @@ export function addAsset(a: Asset, at: number | 'end' | null = 'end', trackId?: 
     selectedId.value = clip.id;
     return insertClip(next, clip, at, trackId);
   });
-  if (fresh) title.value = stripExt(a.name);
 }
 
 export function toProject(): ProjectFile | null {

@@ -108,6 +108,15 @@ export function removeClip(p: VideoProject, id: string, ripple = false): VideoPr
   }));
 }
 
+/** Closes the gap in front of a clip by moving it and everything after it on the track. */
+export function closeGapBefore(p: VideoProject, id: string): VideoProject {
+  const found = findClip(p, id);
+  if (!found) return p;
+  const { clip, track } = found;
+  const gap = clip.start - Math.max(0, ...track.clips.filter((c) => c.start < clip.start).map(clipEnd));
+  return mapTrack(p, track.id, (t) => ({ ...t, clips: t.clips.map((c) => (c.start >= clip.start ? { ...c, start: c.start - gap } : c)) }));
+}
+
 /** Closes every gap on a track. */
 export function closeGaps(p: VideoProject, trackId: string): VideoProject {
   let at = 0;

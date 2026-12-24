@@ -21,6 +21,19 @@ export function formatBytes(n: number): string {
 
 export const stripExt = (name: string) => name.replace(/\.[^.]+$/, '') || name;
 
+/** The name itself, or the first of "name (1)", "name (2)"… that is not taken. */
+export function freeName(name: string, taken: string[]): string {
+  let free = name;
+  for (let i = 1; taken.includes(free); i++) free = `${name} (${i})`;
+  return free;
+}
+
+/** Local date and time, fit for a file name: 2026-12-24_10-16-12. */
+export function timestamp(d = new Date()): string {
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}_${two(d.getHours())}-${two(d.getMinutes())}-${two(d.getSeconds())}`;
+}
+
 /** Lengths for an inline style, in pixels. Preact leaves bare numbers alone. */
 export function px<K extends string>(lengths: Record<K, number>): Record<K, string> {
   return Object.fromEntries(Object.entries<number>(lengths).map(([k, v]) => [k, `${v}px`])) as Record<K, string>;

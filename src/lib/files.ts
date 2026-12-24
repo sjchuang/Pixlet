@@ -34,7 +34,8 @@ export function pickFiles(accept: string, multiple = true): Promise<File[]> {
   });
 }
 
-function download(blob: Blob, name: string) {
+/** Saves without asking. The browser puts it in the download folder and numbers a name that is taken. */
+export function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

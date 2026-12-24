@@ -9,7 +9,7 @@ import { clamp, ctx2d, dragGesture, formatTime, px } from '../lib/util';
 import { Button, Toggle } from '../ui/kit';
 import { canDetach, closeTrackGaps, deleteSelected, detachSelected, duplicateSelected, splitAtPlayhead } from './actions';
 import { type Clip, EPS, type SoundClip, type Track, type TrackKind, clipEnd, hasSound, isVisual } from './model';
-import { addTrack, moveClip, patchClip, patchTrack, removeTrack, trimClip } from './ops';
+import { addTrack, closeGapBefore, moveClip, patchClip, patchTrack, removeTrack, trimClip } from './ops';
 import { player, playing, time } from './player';
 import { gainAt } from './mixer';
 import { addAsset, duration, edit, history, inspectorTab, selected, selectedId } from './store';
@@ -161,6 +161,10 @@ function TrackRow({ track, timeAt, scrub }: { track: Track; timeAt: (x: number) 
       </header>
       <div class="tl-lane" onPointerDown={(e) => { selectedId.value = null; scrub(e); }}
         onDragOver={(e) => { if (e.dataTransfer?.types.includes(ASSET_MIME)) e.preventDefault(); }} onDrop={drop}>
+        {track.clips.map((c, i) => {
+          const end = i ? clipEnd(track.clips[i - 1]) : 0;
+          return c.start - end > EPS && <Gap key={`gap-${c.id}`} from={end} to={c.start} onClose={() => edit((q) => closeGapBefore(q, c.id))} />;
+        })}
         {track.clips.map((c) => <ClipView key={c.id} clip={c} track={track} />)}
         {cuts.map((c) => {
           const on = isVisual(c) && !!c.transIn;
@@ -173,6 +177,25 @@ function TrackRow({ track, timeAt, scrub }: { track: Track; timeAt: (x: number) 
           );
         })}
       </div>
+    </div>
+  );
+}
+
+/** The empty stretch before a clip. Pointing at it shows a button that closes it; pressing elsewhere in it still moves the playhead. */
+function Gap({ from, to, onClose }: { from: number; to: number; onClose: () => void }) {
+  const left = from * scale.value;
+  const right = to * scale.value;
+  // Centred on the part in view, so a long gap never hides its button.
+  const { x, w } = scroll.value;
+  const a = Math.max(left, x);
+  const b = Math.min(right, x + w - HEAD);
+  const label = t('刪除空隙', 'Delete gap');
+  return (
+    <div class="tl-gap" style={px({ left, width: right - left })} data-testid="gap">
+      <button type="button" style={px({ left: (b > a ? (a + b) / 2 : (left + right) / 2) - left })} title={label} aria-label={label} data-testid="close-gap"
+        onPointerDown={(e) => e.stopPropagation()} onClick={onClose}>
+        <Trash2 size={14} />
+      </button>
     </div>
   );
 }

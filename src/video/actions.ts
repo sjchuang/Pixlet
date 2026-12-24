@@ -1,8 +1,8 @@
 import { screen } from '../app-state';
 import { type Asset, getAsset } from '../engine/assets';
-import { chooseSaveTarget, pickFiles } from '../lib/files';
+import { chooseSaveTarget, download, pickFiles } from '../lib/files';
 import { t } from '../lib/i18n';
-import { canvasToBlob, uid } from '../lib/util';
+import { canvasToBlob, timestamp, uid } from '../lib/util';
 import { addPictures } from '../photo/store';
 import { busy, explain, isBusy, notify } from '../ui/kit';
 import { type TextClip, clipEnd, isVisual, trackKindOf } from './model';
@@ -182,17 +182,19 @@ export function styleAllText(from: TextClip) {
 
 /* ---- snapshots ---- */
 
+/** Sends the frame at the playhead to the download folder, or to the photo editor. */
 export async function snapshot(to: 'file' | 'photo') {
   const p = history.peek();
   if (!p) return;
   const name = `${title.peek() || 'pixlet'} ${time.peek().toFixed(2)}s`;
   try {
+    const blob = await canvasToBlob(await renderStill(p, time.peek()), 'image/png');
     if (to === 'file') {
-      const target = await chooseSaveTarget(name, 'png', 'image/png');
-      if (target) await target.write(await canvasToBlob(await renderStill(p, time.peek()), 'image/png'));
+      const file = `${timestamp()}.png`;
+      download(blob, file);
+      notify(t(`已將截圖 ${file} 存到「下載」資料夾`, `Saved screenshot ${file} to Downloads`));
       return;
     }
-    const blob = await canvasToBlob(await renderStill(p, time.peek()), 'image/png');
     const [error] = await addPictures([{ blob, name: `${name}.png` }], true);
     if (error) throw error;
     screen.value = 'photo';
