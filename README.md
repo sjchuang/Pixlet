@@ -38,17 +38,32 @@ AI 工具（自動去背、物件移除、影像超解析、自動字幕）規�
 
 ## 安裝
 
-到 [Releases](https://github.com/sjchuang/pixlet/releases) 下載：
+**Windows 一行指令**：在 PowerShell 貼上，就會下載並安裝最新版。
+
+```powershell
+irm https://raw.githubusercontent.com/sjchuang/pixlet/main/install.ps1 | iex
+```
+
+**pip**：需要 Python 3.9 以上，安裝後輸入 `pixlet` 開啟。
+
+```bash
+pip install pixlet
+pixlet
+```
+
+64 位元 Windows 會開啟桌面程式。macOS 和 Linux 會在瀏覽器開啟，程式仍然在自己的電腦上執行。如果 Linux 不允許直接用 pip 安裝，請改用 `pipx install pixlet`。
+
+**自行下載**：到 [Releases](https://github.com/sjchuang/pixlet/releases) 選擇檔案。
 
 | 檔案 | 說明 |
 | --- | --- |
-| `Pixlet-…-windows-x64-setup.exe` | Windows 10／11 安裝檔 |
 | `Pixlet-…-windows-x64-portable.exe` | 免安裝版，直接執行 |
+| `Pixlet-…-windows-x64-setup.exe` | Windows 10／11 安裝檔 |
 | `Pixlet-…-web.zip` | 網頁版，放到任何網頁伺服器即可使用 |
 
-目前的程式沒有數位簽章，第一次執行時 Windows 可能顯示「已保護您的電腦」。請按「其他資訊」，再按「仍要執行」。
+目前的程式沒有數位簽章，第一次執行下載的檔案時，Windows 可能顯示「已保護您的電腦」。請按「其他資訊」，再按「仍要執行」。
 
-網頁版建議使用最新的 Chrome 或 Edge。其他瀏覽器可能缺少部分影片功能。
+在瀏覽器使用時，建議用最新的 Chrome 或 Edge。其他瀏覽器可能缺少部分影片功能。
 
 ## 快速鍵
 

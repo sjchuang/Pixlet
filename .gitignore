@@ -6,3 +6,10 @@ test-results/
 playwright-report/
 *.log
 .DS_Store
+python/LICENSE
+python/THIRD_PARTY_NOTICES.txt
+python/src/pixlet/web/
+python/src/pixlet/bin/
+__pycache__/
+venv/
+wheels/

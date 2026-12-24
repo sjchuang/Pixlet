@@ -1,12 +1,13 @@
 // Drives the packaged Windows app through WebView2's debugging port: import, edit, export, save.
-// Usage: node scripts/smoke-windows.mjs <path to pixlet.exe> <output folder>
+// Usage: node scripts/smoke-windows.mjs <path to pixlet.exe> <output folder> [--open-only]
 import { chromium } from '@playwright/test';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { ALL_FORMATS, BufferSource, Input } from 'mediabunny';
 
-const [exe, out] = process.argv.slice(2).map((p) => resolve(p));
+const [exe, out] = process.argv.slice(2, 4).map((p) => resolve(p));
+const openOnly = process.argv.includes('--open-only');
 mkdirSync(out, { recursive: true });
 const fixture = (n) => resolve('tests/fixtures', n);
 const check = (ok, what) => {
@@ -25,7 +26,7 @@ for (let i = 0; i < 60 && !browser; i++) {
 }
 if (!browser) throw new Error(`Could not reach the app window: ${reason}`);
 
-try {
+const run = async () => {
   // The debugging port can answer a moment before the window has its page.
   const context = browser.contexts()[0];
   const page = context.pages()[0] ?? (await context.waitForEvent('page', { timeout: 30_000 }));
@@ -35,6 +36,10 @@ try {
   await page.getByTestId('start-video').waitFor();
   console.log('page:', page.url(), '|', await page.locator('.home > footer').innerText());
   await page.screenshot({ path: join(out, 'home.png') });
+  if (openOnly) {
+    check(errors.length === 0, `opens ${exe} ${errors.join('; ')}`);
+    return;
+  }
 
   const choose = async (id, files) => {
     const [c] = await Promise.all([page.waitForEvent('filechooser'), page.getByTestId(id).click()]);
@@ -118,8 +123,20 @@ try {
   await page.waitForTimeout(500);
   await page.screenshot({ path: join(out, 'photo.png') });
   check(errors.length === 0, `no page errors ${errors.join('; ')}`);
+};
+
+try {
+  await run();
 } finally {
   await browser.close().catch(() => {});
   app.kill();
+  // The pip command starts the program and leaves, so that one is closed by name.
+  try {
+    execFileSync('taskkill', ['/F', '/T', '/IM', 'pixlet.exe'], { stdio: 'ignore' });
+  } catch {
+    // Already gone.
+  }
+  // The next run needs the port.
+  for (let i = 0; i < 20 && (await fetch('http://127.0.0.1:9222/json/version').catch(() => null)); i++) await new Promise((r) => setTimeout(r, 500));
 }
 process.exit();

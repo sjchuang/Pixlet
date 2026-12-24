@@ -16,9 +16,24 @@ AI tools (background removal, object removal, super-resolution, automatic subtit
 
 ## Install
 
-Download the Windows installer, the portable program or the web build from [Releases](https://github.com/sjchuang/pixlet/releases). The programs are not code-signed yet, so Windows may show a SmartScreen warning the first time: choose **More info**, then **Run anyway**.
+**One line on Windows**, in PowerShell:
 
-The web build works best in current Chrome or Edge.
+```powershell
+irm https://raw.githubusercontent.com/sjchuang/pixlet/main/install.ps1 | iex
+```
+
+**pip**, with Python 3.9 or later:
+
+```bash
+pip install pixlet
+pixlet
+```
+
+On 64-bit Windows this opens the desktop program. On macOS and Linux it opens in your browser, still running on your own computer. If your Linux does not let pip install programs, use `pipx install pixlet`.
+
+**Download** the portable program, the installer or the web build from [Releases](https://github.com/sjchuang/pixlet/releases). The programs are not code-signed yet, so Windows may show a SmartScreen warning the first time: choose **More info**, then **Run anyway**.
+
+In a browser, Pixlet works best in current Chrome or Edge.
 
 The interface starts in Chinese or English to match your system. The button at the top right of the home screen switches.
 

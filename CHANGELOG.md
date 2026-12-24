@@ -25,6 +25,11 @@ This project follows [Semantic Versioning](https://semver.org).
 - 片段調色 · Per-clip colour grading
 - 匯出 MP4、WebM、GIF · MP4, WebM and GIF export
 
+**安裝方式 Ways to install**
+
+- Windows 安裝檔、免安裝版、一行指令 · Windows installer, portable program, one-line install
+- `pip install pixlet`，適用 Windows、macOS、Linux · on Windows, macOS and Linux
+
 **已知限制 Known limits**
 
 - 程式未簽章，Windows 會顯示提醒 · The programs are unsigned, so Windows shows a warning

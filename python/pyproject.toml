@@ -1,0 +1,39 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pixlet"
+dynamic = ["version"]
+description = "A lightweight, open-source editor for photos and videos."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.txt"]
+authors = [{ name = "Pixlet contributors" }]
+keywords = ["photo editor", "video editor"]
+classifiers = [
+  "Environment :: Win32 (MS Windows)",
+  "Environment :: Web Environment",
+  "Topic :: Multimedia :: Graphics :: Editors :: Raster-Based",
+  "Topic :: Multimedia :: Video :: Non-Linear Editor",
+]
+
+[project.urls]
+Homepage = "https://github.com/sjchuang/pixlet"
+Changelog = "https://github.com/sjchuang/pixlet/blob/main/CHANGELOG.md"
+
+[project.scripts]
+pixlet = "pixlet.__main__:main"
+
+# One version for everything.
+[tool.hatch.version]
+path = "../package.json"
+pattern = '"version": "(?P<version>[^"]+)"'
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pixlet"]
+# Copied in by scripts/build_wheels.py and ignored by git.
+artifacts = ["src/pixlet/web", "src/pixlet/bin"]
+
+[tool.hatch.build.targets.wheel.hooks.custom]

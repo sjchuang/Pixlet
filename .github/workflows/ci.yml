@@ -27,6 +27,14 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - name: Test the pip package
+        run: |
+          python3 -m venv venv
+          venv/bin/python scripts/build_wheels.py wheels
+          venv/bin/pip install --no-index --find-links wheels pixlet
+          venv/bin/pixlet --no-browser --port 4180 &
+          curl -sf --retry 10 --retry-connrefused -o /dev/null http://localhost:4180/
+          PIXLET_URL=http://localhost:4180 npx playwright test -g 'converts formats|saves a project file|produce the same colours'
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
