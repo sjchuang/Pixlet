@@ -17,6 +17,8 @@ export const draftId = { current: uid() };
 export const selectedId = signal<string | null>(null);
 /** The open tab in the panel on the right; clips without that tab show their first one. */
 export const inspectorTab = signal<'basic' | 'color' | 'audio' | 'trans'>('basic');
+/** The clip taken by Ctrl+C, as it was then, and the track it came from. */
+export const copied: { current: { clip: Clip; trackId: string } | null } = { current: null };
 export const editingText = signal<string | null>(null);
 export const selected = computed(() => (history.value ? findClip(history.value, selectedId.value) : null));
 export const duration = computed(() => (history.value ? projectDuration(history.value) : 0));
@@ -89,6 +91,7 @@ export async function loadProject(p: ProjectFile, draft = uid()) {
     }
   }
   selectedId.value = null;
+  copied.current = null;
   time.value = 0;
   draftId.current = draft;
   history.reset(p.doc as VideoProject);
@@ -98,6 +101,7 @@ export async function loadProject(p: ProjectFile, draft = uid()) {
 export function startNew() {
   draftId.current = uid();
   selectedId.value = null;
+  copied.current = null;
   time.value = 0;
   history.reset(null);
 }

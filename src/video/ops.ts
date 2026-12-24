@@ -158,12 +158,15 @@ export function splitClip(p: VideoProject, id: string, at: number): { project: V
   return { project: mapTrack(p, track.id, (t) => ({ ...t, clips: t.clips.flatMap((x) => (x.id === id ? [left, right] : [x])) })), right: right.id };
 }
 
+export const MIN_SPEED = 0.1;
+export const MAX_SPEED = 16;
+
 /** Changes speed, keeping the same stretch of source. Later clips are pushed only as far as needed. */
 export function setSpeed(p: VideoProject, id: string, speed: number): VideoProject {
   const found = findClip(p, id);
   if (!found || !hasSound(found.clip)) return p;
   const c = found.clip;
-  const s = clamp(speed, 0.1, 8);
+  const s = clamp(speed, MIN_SPEED, MAX_SPEED);
   const duration = (c.duration * c.speed) / s;
   let oldEnd = clipEnd(c);
   let newEnd = c.start + duration;

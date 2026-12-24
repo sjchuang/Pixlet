@@ -7,6 +7,7 @@ import { Button, ColorField, Section, Segmented, Select, Slider } from '../ui/ki
 import { AdjustPanel, TextPanel, sampleOf, sampleOfAsset } from '../ui/panels';
 import { canDetach, changeSpeed, detachSelected, styleAllText } from './actions';
 import { ASPECTS, type Clip, DEFAULT_VISUAL, type Picture, type SoundClip, type Transition, type VideoClip, type VisualClip, hasSound, isPicture, isVisual } from './model';
+import { MAX_SPEED, MIN_SPEED } from './ops';
 import { edit, editingText, history, inspectorTab, patchSelected, selected } from './store';
 
 type Tab = typeof inspectorTab.value;
@@ -75,12 +76,12 @@ function FramePanel() {
   );
 }
 
-const SPEEDS = [0.25, 0.5, 1, 1.5, 2, 4];
+const SPEEDS = [0.25, 0.5, 1, 1.5, 2, 4, 8, 16];
 function SpeedPanel({ clip }: { clip: Extract<Clip, { speed: number }> }) {
   return (
     <Section title={t('播放速度', 'Speed')}>
       <div class="chips">{SPEEDS.map((s) => <button type="button" key={s} class={Math.abs(clip.speed - s) < 0.005 ? 'on' : ''} onClick={() => changeSpeed(clip.id, s)} data-testid={`speed-${s}`}>{s}×</button>)}</div>
-      <Slider label={t('倍率', 'Rate')} value={clip.speed} min={0.1} max={8} step={0.05} reset={1} unit="×" onInput={(v) => changeSpeed(clip.id, v)} />
+      <Slider label={t('倍率', 'Rate')} value={clip.speed} min={MIN_SPEED} max={MAX_SPEED} step={0.05} reset={1} unit="×" onInput={(v) => changeSpeed(clip.id, v)} />
       <p class="hint">{t('聲音會跟著變速，音高保持不變。', 'Sound follows the speed and keeps its pitch.')}</p>
     </Section>
   );

@@ -72,6 +72,37 @@ test('splits, trims, ripple-deletes and undoes', async ({ page }) => {
   expect(await total(page)).toBeCloseTo(7, 1);
 });
 
+test('copies and pastes clips like Ctrl+D', async ({ page }) => {
+  await addTwo(page);
+  const layout = () => clips(page).evaluateAll((els) => els.map((e) => [e.offsetLeft, e.offsetWidth]).sort((a, b) => a[0] - b[0]));
+  const first = async () => clips(page).first().click({ position: { x: 30, y: 30 } });
+  await first();
+  await page.keyboard.press('Control+d');
+  await expect(clips(page)).toHaveCount(3);
+  const duplicated = await layout();
+  await page.getByTestId('undo').click();
+  await expect(clips(page)).toHaveCount(2);
+
+  await first();
+  await page.keyboard.press('Control+c');
+  await page.keyboard.press('Control+v');
+  await expect(clips(page)).toHaveCount(3);
+  expect(await layout()).toEqual(duplicated);
+
+  // The copy outlives the original, and goes to the playhead when nothing is selected.
+  await first();
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+v');
+  await expect(clips(page)).toHaveCount(3);
+
+  // In a text field the keys still copy and paste text.
+  await page.locator('.doc-title').fill('abc');
+  await page.locator('.doc-title').press('Control+a');
+  await page.locator('.doc-title').press('Control+v');
+  await expect(clips(page)).toHaveCount(3);
+});
+
 test('drags clips along and between tracks', async ({ page }) => {
   await addTwo(page);
   await page.getByTestId('add-video-track').click();
@@ -94,6 +125,13 @@ test('changes speed and keeps later clips attached', async ({ page }) => {
   expect(await total(page)).toBeCloseTo(5, 1);
   await seek(page, 2.2);
   await expect.poll(() => isBlue(page)).toBe(true);
+
+  // The fastest rate shows the right frames and exports at the right length.
+  await page.getByTestId('speed-16').click();
+  expect(await total(page)).toBeCloseTo(3.25, 1);
+  await seek(page, 0.5);
+  await expect.poll(() => isBlue(page)).toBe(true);
+  expect((await probe(await exportAs(page, 'webm', '360'))).duration).toBeCloseTo(3.25, 1);
 });
 
 test('blends across a transition', async ({ page }) => {

@@ -87,7 +87,7 @@ export function Timeline() {
         <Button small variant="ghost" icon={Scissors} title={t('在播放頭分割 (S)', 'Split at playhead (S)')} disabled={!duration.value} onClick={splitAtPlayhead} testId="split">{t('分割', 'Split')}</Button>
         <Button small variant="ghost" icon={Trash2} title={t('刪除 (Delete)', 'Delete (Delete)')} disabled={!s} onClick={() => deleteSelected()} testId="delete-clip" />
         <Button small variant="ghost" icon={FoldHorizontal} title={t('刪除並補上空隙 (Shift+Delete)', 'Delete and close the gap (Shift+Delete)')} disabled={!s} onClick={() => deleteSelected(true)} testId="ripple-delete" />
-        <Button small variant="ghost" icon={Copy} title={t('複製片段 (Ctrl+D)', 'Duplicate clip (Ctrl+D)')} disabled={!s} onClick={duplicateSelected} />
+        <Button small variant="ghost" icon={Copy} title={t('複製片段 (Ctrl+D，或 Ctrl+C 再 Ctrl+V)', 'Duplicate clip (Ctrl+D, or Ctrl+C then Ctrl+V)')} disabled={!s} onClick={duplicateSelected} />
         <Button small variant="ghost" icon={AudioLines} title={t('分離音訊', 'Detach audio')} disabled={!canDetach()} onClick={detachSelected} testId="detach-audio" />
         <span class="spacer" />
         <Button small variant="ghost" icon={Video} title={t('新增影片軌', 'Add video track')} onClick={() => edit((x) => addTrack(x, 'video'))} testId="add-video-track"><Plus size={12} /></Button>

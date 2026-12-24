@@ -10,7 +10,7 @@ A lightweight, open-source editor for photos and videos. The interface is simple
 
 **Photos:** crop, straighten, rotate, flip and resize; 13 light and colour adjustments and 10 filters; text, arrows, shapes and pen; mosaic and blur that stay editable; stitching as a grid, column or row; layers with blend modes; JPG, PNG and WebP export.
 
-**Videos:** a multitrack timeline with snapping; trim, split and ripple delete; 0.1× to 8× speed with pitch kept; volume, fades and detached audio; subtitles with SRT import and export; 8 transitions; per-clip colour grading, crop and transform; MP4 (H.264), WebM (VP9) and GIF export, up to 4K at 60 fps.
+**Videos:** a multitrack timeline with snapping; trim, split and ripple delete; 0.1× to 16× speed with pitch kept; volume, fades and detached audio; subtitles with SRT import and export; 8 transitions; per-clip colour grading, crop and transform; MP4 (H.264), WebM (VP9) and GIF export, up to 4K at 60 fps.
 
 AI tools (background removal, object removal, super-resolution, automatic subtitles) are planned for later versions.
 

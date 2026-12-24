@@ -38,7 +38,7 @@ describe('time stretching', () => {
     for (let i = 1; i < d.length; i++) if (d[i - 1] < 0 && d[i] >= 0) crossings++;
     return (crossings * 48000) / d.length;
   };
-  it.each([0.5, 1.5, 2, 4])('keeps pitch and level at %s×', async (speed) => {
+  it.each([0.5, 1.5, 2, 4, 16])('keeps pitch and level at %s×', async (speed) => {
     const s = new TimeStretcher(speed);
     let pulled = 0;
     const source = tone(440);

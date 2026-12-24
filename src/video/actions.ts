@@ -5,11 +5,11 @@ import { t } from '../lib/i18n';
 import { canvasToBlob, uid } from '../lib/util';
 import { addPictures } from '../photo/store';
 import { busy, explain, notify } from '../ui/kit';
-import { type TextClip, isVisual } from './model';
+import { type TextClip, clipEnd, isVisual, trackKindOf } from './model';
 import { closeGaps, detachAudio, insertClip, newTrack, removeClip, setSpeed, splitClip, textClip, visibleAt } from './ops';
 import { renderStill, time } from './player';
 import { type Cue, parseSubtitles, toSrt } from './srt';
-import { type MediaFile, addAsset, edit, editingText, history, importFile, selected, selectedId, title } from './store';
+import { type MediaFile, addAsset, copied, edit, editingText, history, importFile, selected, selectedId, title } from './store';
 
 export const MEDIA_ACCEPT = 'video/*,audio/*,image/*,.mkv,.avi,.flv,.wmv,.mov,.ts,.m4a,.flac';
 
@@ -87,6 +87,22 @@ export function duplicateSelected() {
   if (!s) return;
   const copy = { ...s.clip, id: uid() };
   edit((p) => insertClip(p, copy, s.clip.start + s.clip.duration, s.track.id));
+  selectedId.value = copy.id;
+}
+
+export function copySelected() {
+  const s = selected.peek();
+  if (s) copied.current = { clip: s.clip, trackId: s.track.id };
+}
+
+/** Right after copying this does what Ctrl+D does: the copy follows the selected clip. With no clip of its kind selected, it goes to the playhead. */
+export function pasteCopied() {
+  const from = copied.current;
+  if (!from) return;
+  const s = selected.peek();
+  const after = s?.track.kind === trackKindOf(from.clip) ? s : null;
+  const copy = { ...from.clip, id: uid() };
+  edit((p) => insertClip(p, copy, after ? clipEnd(after.clip) : time.peek(), after?.track.id ?? from.trackId));
   selectedId.value = copy.id;
 }
 

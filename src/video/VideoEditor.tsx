@@ -5,7 +5,7 @@ import { t } from '../lib/i18n';
 import { formatBytes, isTyping } from '../lib/util';
 import { Button, Modal, Select, busy, explain, notify } from '../ui/kit';
 import { TopBar, saveProjectFile } from '../ui/TopBar';
-import { deleteSelected, duplicateSelected, splitAtPlayhead } from './actions';
+import { copySelected, deleteSelected, duplicateSelected, pasteCopied, splitAtPlayhead } from './actions';
 import { type ExportOptions, exportVideo, outputSize, videoBitrate } from './exporter';
 import { Inspector } from './Inspector';
 import { Library } from './Library';
@@ -27,7 +27,7 @@ export function VideoEditor() {
       if (mod && k === 'e') { e.preventDefault(); if (duration.peek()) exporting.value = true; return; }
       if (isTyping(e)) return;
       const act: Record<string, () => void> = mod
-        ? { z: () => (e.shiftKey ? history.redo() : history.undo()), y: () => history.redo(), d: duplicateSelected }
+        ? { z: () => (e.shiftKey ? history.redo() : history.undo()), y: () => history.redo(), d: duplicateSelected, c: copySelected, v: pasteCopied }
         : {
           ' ': () => player.toggle(), s: splitAtPlayhead, delete: () => deleteSelected(e.shiftKey), backspace: () => deleteSelected(e.shiftKey),
           home: () => player.seek(0), end: () => player.seek(duration.peek()), escape: () => (selectedId.value = null),
