@@ -1,0 +1,224 @@
+import { type Page, expect, test } from '@playwright/test';
+import { ALL_FORMATS, BufferSource, Input } from 'mediabunny';
+import { readFile } from 'node:fs/promises';
+import { at, choose, drag, near, open, pixel, setSlider } from './helpers';
+
+let errors: string[];
+test.beforeEach(async ({ page }) => {
+  errors = await open(page);
+  await page.getByTestId('start-video').click();
+});
+test.afterEach(() => expect(errors).toEqual([]));
+
+const canvas = (page: Page) => page.getByTestId('video-canvas');
+const clips = (page: Page, kind = 'video') => page.getByTestId(`clip-${kind}`);
+const clock = async (page: Page) => (await page.getByTestId('clock').textContent())!.split(' / ').map((s) => s.split(':').reduce((n, x) => n * 60 + Number(x), 0));
+const total = async (page: Page) => (await clock(page))[1];
+const isBlue = async (page: Page) => {
+  const [r, , b] = await pixel(canvas(page), 0.42, 0.7);
+  return b > 180 && r < 60;
+};
+
+async function seek(page: Page, seconds: number) {
+  // Drop focus, so the keys reach the player rather than a field.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press('Home');
+  for (let i = 0; i < Math.floor(seconds); i++) await page.keyboard.press('Shift+ArrowRight');
+  for (let i = 0; i < Math.round((seconds % 1) * 30); i++) await page.keyboard.press('ArrowRight');
+}
+async function addTwo(page: Page) {
+  await choose(page, page.getByTestId('import-media'), ['a.webm', 'blue.webm']);
+  await expect(clips(page)).toHaveCount(2);
+  await page.getByTestId('tl-fit').click();
+}
+async function exportAs(page: Page, format: string, size: string, fps = '30') {
+  await page.getByTestId('open-export').click();
+  await page.getByTestId('export-format').selectOption(format);
+  await page.getByTestId('export-size').selectOption(size);
+  await page.getByTestId('export-fps').selectOption(fps);
+  const [file] = await Promise.all([page.waitForEvent('download', { timeout: 80_000 }), page.getByTestId('do-export').click()]);
+  const bytes = await readFile(await file.path());
+  return bytes;
+}
+async function probe(bytes: Buffer) {
+  const input = new Input({ source: new BufferSource(new Uint8Array(bytes)), formats: ALL_FORMATS });
+  const v = await input.getPrimaryVideoTrack();
+  const a = await input.getPrimaryAudioTrack();
+  return {
+    duration: await input.computeDuration(), video: await v!.getCodec(), audio: a && (await a.getCodec()),
+    size: [await v!.getDisplayWidth(), await v!.getDisplayHeight()], frames: (await v!.computePacketStats()).packetCount,
+  };
+}
+
+test('splits, trims, ripple-deletes and undoes', async ({ page }) => {
+  await addTwo(page);
+  expect(await total(page)).toBeCloseTo(7, 1);
+  await seek(page, 2);
+  await page.getByTestId('split').click();
+  await expect(clips(page)).toHaveCount(3);
+  await page.getByTestId('ripple-delete').click();
+  expect(await total(page)).toBeCloseTo(5, 1);
+  await seek(page, 2.5);
+  await expect.poll(() => isBlue(page)).toBe(true);
+
+  const grip = clips(page).last().getByTestId('trim-end');
+  const from = await at(grip, 0.5, 0.5);
+  const b = (await clips(page).last().boundingBox())!;
+  await drag(page, from, { x: from.x - b.width / 2, y: from.y });
+  expect(await total(page)).toBeCloseTo(3.5, 0);
+  await page.getByTestId('undo').click();
+  await page.getByTestId('undo').click();
+  await page.getByTestId('undo').click();
+  expect(await total(page)).toBeCloseTo(7, 1);
+});
+
+test('drags clips along and between tracks', async ({ page }) => {
+  await addTwo(page);
+  await page.getByTestId('add-video-track').click();
+  await expect(page.getByTestId('track-video')).toHaveCount(2);
+  const from = await at(clips(page).last(), 0.5, 0.4);
+  const lane = await at(page.getByTestId('track-video').first(), 0.3, 0.5);
+  await drag(page, from, lane);
+  await expect(page.getByTestId('track-video').first().getByTestId('clip-video')).toHaveCount(1);
+  // The upper track covers the lower one.
+  const box = (await page.getByTestId('track-video').first().getByTestId('clip-video').boundingBox())!;
+  const ruler = (await page.getByTestId('ruler').boundingBox())!;
+  await page.getByTestId('ruler').click({ position: { x: box.x + box.width / 2 - ruler.x, y: 10 } });
+  await expect.poll(() => isBlue(page)).toBe(true);
+});
+
+test('changes speed and keeps later clips attached', async ({ page }) => {
+  await addTwo(page);
+  await clips(page).first().click({ position: { x: 60, y: 30 } });
+  await page.getByTestId('speed-2').click();
+  expect(await total(page)).toBeCloseTo(5, 1);
+  await seek(page, 2.2);
+  await expect.poll(() => isBlue(page)).toBe(true);
+});
+
+test('blends across a transition', async ({ page }) => {
+  await addTwo(page);
+  await page.getByTestId('cut').click();
+  await seek(page, 4);
+  await expect.poll(async () => {
+    const [r, g, b] = await pixel(canvas(page), 0.42, 0.7);
+    // Yellow bar and blue clip, half each.
+    return r > 100 && r < 200 && g > 120 && b > 60 && b < 160;
+  }).toBe(true);
+});
+
+test('grades, transforms and crops a clip', async ({ page }) => {
+  await choose(page, page.getByTestId('import-media'), ['blue.webm']);
+  await expect.poll(() => isBlue(page)).toBe(true);
+  await setSlider(page.getByTestId('scale'), 50);
+  await expect.poll(async () => (await pixel(canvas(page), 0.1, 0.1)).slice(0, 3)).toEqual([0, 0, 0]);
+  await setSlider(page.getByTestId('crop-l'), 50);
+  await page.getByRole('button', { name: '調色' }).click();
+  await page.getByTestId('preset-mono').click();
+  await expect.poll(async () => {
+    const [r, , b] = await pixel(canvas(page), 0.5, 0.5);
+    return Math.abs(r - b) < 6 && r > 30;
+  }).toBe(true);
+});
+
+test('imports, edits and exports subtitles', async ({ page }) => {
+  await choose(page, page.getByTestId('import-media'), ['blue.webm']);
+  await page.getByTestId('tab-subtitles').click();
+  await choose(page, page.getByTestId('import-srt'), ['subs.srt']);
+  await expect(clips(page, 'text')).toHaveCount(2);
+  await page.locator('.cues textarea').first().fill('改過的字幕');
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-srt').click()]);
+  const text = await readFile(await file.path(), 'utf8');
+  expect(text).toContain('00:00:00,500 --> 00:00:01,500\n改過的字幕');
+  expect(text).toContain('第二句字幕');
+});
+
+test('plays in real time with sound', async ({ page }) => {
+  await addTwo(page);
+  await page.keyboard.press('Home');
+  await page.getByTestId('play').click();
+  await page.waitForTimeout(2000);
+  const [now] = await clock(page);
+  expect(now).toBeGreaterThan(1);
+  expect(now).toBeLessThan(3);
+  await page.keyboard.press('Space');
+  const [paused] = await clock(page);
+  await page.waitForTimeout(300);
+  expect((await clock(page))[0]).toBe(paused);
+});
+
+test('detaches audio, sets volume and fades', async ({ page }) => {
+  await choose(page, page.getByTestId('import-media'), ['a.webm', 'music.mp3']);
+  await expect(clips(page, 'audio')).toHaveCount(1);
+  await clips(page).click();
+  await page.getByTestId('detach-audio').click();
+  await expect(clips(page, 'audio')).toHaveCount(2);
+  await expect(page.getByTestId('track-audio')).toHaveCount(2);
+  await clips(page, 'audio').first().click();
+  await setSlider(page.getByTestId('volume'), 40);
+  await setSlider(page.getByTestId('fade-in'), 1);
+  await setSlider(page.getByTestId('fade-out'), 1);
+  await expect(page.getByTestId('volume')).toHaveValue('40');
+});
+
+test('exports WebM that matches the timeline', async ({ page }) => {
+  await addTwo(page);
+  const bytes = await exportAs(page, 'webm', '360');
+  const info = await probe(bytes);
+  expect(info).toMatchObject({ video: 'vp9', audio: 'opus', size: [640, 360] });
+  expect(info.duration).toBeCloseTo(7, 0);
+  expect(Math.abs(info.frames - 210)).toBeLessThanOrEqual(2);
+  // Read the result back in: the second half must be the blue clip.
+  await page.getByTestId('go-home').click();
+  await page.getByTestId('start-video').click();
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByTestId('import-media').click()]);
+  await chooser.setFiles({ name: 'out.webm', mimeType: 'video/webm', buffer: bytes });
+  await expect(clips(page)).toHaveCount(1);
+  await seek(page, 3);
+  expect(await isBlue(page)).toBe(false);
+  await seek(page, 5);
+  await expect.poll(() => isBlue(page)).toBe(true);
+  near(await pixel(canvas(page), 0.42, 0.7), [30, 85, 205], 16);
+});
+
+test('exports H.264 MP4, through FFmpeg where no encoder is built in', async ({ page }) => {
+  await choose(page, page.getByTestId('import-media'), ['blue.webm']);
+  await expect(clips(page)).toHaveCount(1);
+  const info = await probe(await exportAs(page, 'mp4', '360', '24'));
+  expect(info).toMatchObject({ video: 'avc', audio: 'aac', size: [640, 360] });
+  expect(info.duration).toBeCloseTo(3, 0);
+  expect(Math.abs(info.frames - 72)).toBeLessThanOrEqual(2);
+});
+
+test('exports an animated GIF', async ({ page }) => {
+  await choose(page, page.getByTestId('import-media'), ['blue.webm']);
+  await expect(clips(page)).toHaveCount(1);
+  const bytes = await exportAs(page, 'gif', '240', '8');
+  expect(bytes.toString('latin1', 0, 6)).toBe('GIF89a');
+  expect(bytes.readUInt16LE(6)).toBe(426);
+});
+
+test('converts formats the browser cannot read', async ({ page }) => {
+  await choose(page, page.getByTestId('import-media'), ['legacy.avi']);
+  await expect(clips(page)).toHaveCount(1, { timeout: 60_000 });
+  expect(await total(page)).toBeCloseTo(2, 0);
+  await page.getByTestId('tl-fit').click();
+  await seek(page, 1);
+  await expect.poll(async () => (await pixel(canvas(page), 0.5, 0.3)).slice(0, 3).some((v) => v > 100)).toBe(true);
+});
+
+test('moves pictures between the two editors', async ({ page }) => {
+  await choose(page, page.getByTestId('import-media'), ['blue.webm']);
+  await expect.poll(() => isBlue(page)).toBe(true);
+  await page.getByTestId('frame-to-photo').click();
+  await expect(page.getByTestId('open-resize')).toHaveText('1920 × 1080');
+  await page.getByTestId('open-export').click();
+  await page.getByRole('button', { name: '用於影片' }).click();
+  await expect(clips(page, 'image')).toHaveCount(1);
+});
+
+test('reports a file it cannot use', async ({ page }) => {
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByTestId('import-media').click()]);
+  await chooser.setFiles({ name: 'broken.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not a video') });
+  await expect(page.getByRole('alert')).toContainText('broken.mp4', { timeout: 60_000 });
+});

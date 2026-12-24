@@ -1,2 +1,81 @@
 # Pixlet
-A lightweight, open-source editor for images and videos.
+
+輕量、開源的照片與影片編輯器。介面簡約，檔案全程在你的電腦上處理。
+
+[English](README.en.md) · [更新紀錄](CHANGELOG.md) · [架構說明](docs/ARCHITECTURE.md)
+
+![影片編輯器](docs/video.webp)
+![照片編輯器](docs/photo.webp)
+
+## 功能
+
+**照片**
+
+- 裁切、拉直、旋轉、翻轉、調整大小
+- 亮度、對比、曝光、亮部、暗部、飽和度、色溫、色調等 13 項調整，以及 10 種濾鏡
+- 文字、箭頭、線條、矩形、橢圓、畫筆
+- 馬賽克與模糊，加上後仍可移動、調整或刪除
+- 多張圖片拼接：網格、直向、橫向
+- 圖層：排序、混合模式、不透明度、鎖定、合併
+- 匯出 JPG、PNG、WebP
+
+**影片**
+
+- 多軌時間軸，可自動貼齊
+- 裁切、分割、刪除並補上空隙
+- 0.1× 到 8× 變速，聲音保持原本音高
+- 音量、淡入淡出、分離音訊、波形顯示
+- 字幕：直接輸入，或匯入、匯出 SRT，也能匯入 VTT
+- 8 種轉場，可用於片段之間，或作為進場、出場
+- 每個片段可獨立調色、裁切畫面、縮放、旋轉
+- 匯出 MP4（H.264）、WebM（VP9）、GIF，最高 4K 60 fps
+
+兩個編輯器可以互通：影片的任一格能直接拿去修圖，修好的圖片也能放進影片。
+
+AI 工具（自動去背、物件移除、影像超解析、自動字幕）規劃在後續版本。
+
+## 安裝
+
+到 [Releases](https://github.com/sjchuang/pixlet/releases) 下載：
+
+| 檔案 | 說明 |
+| --- | --- |
+| `Pixlet-…-windows-x64-setup.exe` | Windows 10／11 安裝檔 |
+| `Pixlet-…-windows-x64-portable.exe` | 免安裝版，直接執行 |
+| `Pixlet-…-web.zip` | 網頁版，放到任何網頁伺服器即可使用 |
+
+目前的程式沒有數位簽章，第一次執行時 Windows 可能顯示「已保護您的電腦」。請按「其他資訊」，再按「仍要執行」。
+
+網頁版建議使用最新的 Chrome 或 Edge。其他瀏覽器可能缺少部分影片功能。
+
+## 快速鍵
+
+| 影片 | | 照片 | |
+| --- | --- | --- | --- |
+| 播放／暫停 | `空白鍵` | 選取、裁切、文字 | `V` `C` `T` |
+| 分割 | `S` | 箭頭、線條、矩形、橢圓、畫筆 | `A` `L` `R` `O` `P` |
+| 刪除 | `Delete` | 馬賽克、模糊 | `M` `B` |
+| 刪除並補上空隙 | `Shift+Delete` | 符合視窗 | `Ctrl+0` |
+| 前後一格／一秒 | `←` `→`／加 `Shift` | 平移畫面 | 按住`空白鍵`拖曳 |
+
+共用：復原 `Ctrl+Z`、重做 `Ctrl+Y`、複製 `Ctrl+D`、儲存專案 `Ctrl+S`、匯出 `Ctrl+E`。
+
+## 開發
+
+需要 Node.js 22 以上。桌面版另外需要 [Rust 與 Tauri 的必要工具](https://tauri.app/start/prerequisites/)。
+
+```bash
+npm install
+npm run dev          # 在瀏覽器開發，http://localhost:5173
+npm run tauri dev    # 桌面視窗
+npm run tauri build  # Windows 安裝檔
+npm test             # 單元測試
+npx playwright install chromium
+npm run build && npm run test:e2e
+```
+
+歡迎參與，請先看 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+## 授權
+
+[GPL-3.0-or-later](LICENSE)。內含的第三方軟體列在 [THIRD_PARTY_NOTICES.txt](public/THIRD_PARTY_NOTICES.txt)。

@@ -1,0 +1,185 @@
+import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { at, choose, drag, near, open, pixel, setSlider } from './helpers';
+
+test.beforeEach(async ({ page }) => {
+  const errors = await open(page);
+  await page.getByTestId('start-photo').click();
+  await choose(page, page.getByTestId('empty-open'), ['photo.png']);
+  await expect(page.getByTestId('layer-row')).toHaveCount(1);
+  (page as unknown as { errors: string[] }).errors = errors;
+});
+test.afterEach(({ page }) => expect((page as unknown as { errors: string[] }).errors).toEqual([]));
+
+const size = (page: import('@playwright/test').Page) => page.getByTestId('open-resize');
+
+test('rotates, flips, crops and resizes', async ({ page }) => {
+  const canvas = page.getByTestId('photo-canvas');
+  await expect.poll(async () => (await pixel(canvas, 0.03, 0.03))[0]).toBeGreaterThan(200);
+  const orange = await pixel(canvas, 0.03, 0.03);
+  const blue = await pixel(canvas, 0.97, 0.97);
+
+  await page.getByTestId('flip-x').click();
+  await expect.poll(async () => (await pixel(canvas, 0.97, 0.03))[0]).toBeGreaterThan(200);
+  near(await pixel(canvas, 0.97, 0.03), orange);
+  await page.getByTestId('flip-x').click();
+
+  await page.getByTestId('rotate-right').click();
+  await expect(size(page)).toHaveText('800 × 1200');
+  await expect.poll(async () => (await pixel(canvas, 0.97, 0.03))[0]).toBeGreaterThan(200);
+  near(await pixel(canvas, 0.03, 0.97), blue);
+  await page.getByTestId('rotate-left').click();
+  await expect(size(page)).toHaveText('1200 × 800');
+
+  await page.getByTestId('tool-crop').click();
+  await page.getByRole('button', { name: '1:1' }).click();
+  await page.getByTestId('apply-crop').click();
+  await expect(size(page)).toHaveText('800 × 800');
+
+  await page.getByTestId('tool-crop').click();
+  const corner = page.locator('[data-testid=crop-box] [data-handle=se]');
+  const from = await at(corner, 0.5, 0.5);
+  const box = (await page.getByTestId('crop-box').boundingBox())!;
+  await drag(page, from, { x: from.x - box.width / 2, y: from.y - box.height / 4 });
+  await page.getByTestId('apply-crop').click();
+  const [w, h] = (await size(page).textContent())!.split(' × ').map(Number);
+  expect(Math.abs(w - 400)).toBeLessThan(6);
+  expect(Math.abs(h - 600)).toBeLessThan(6);
+
+  await size(page).click();
+  await page.getByTestId('resize-w').fill('200');
+  await page.getByTestId('resize-w').blur();
+  await page.getByTestId('apply-resize').click();
+  await expect(size(page)).toHaveText(/^200 × 30\d$|^200 × 29\d$/);
+  for (let i = 0; i < 7; i++) await page.getByTestId('undo').click();
+  await expect(size(page)).toHaveText('1200 × 800');
+  await expect(page.getByTestId('undo')).toBeDisabled();
+});
+
+test('straightening leaves no empty corners', async ({ page }) => {
+  await page.getByTestId('tool-crop').click();
+  await setSlider(page.getByTestId('straighten'), 12);
+  await page.getByTestId('apply-crop').click();
+  await page.waitForTimeout(300);
+  const canvas = page.getByTestId('photo-canvas');
+  for (const [x, y] of [[0.01, 0.01], [0.99, 0.01], [0.01, 0.99], [0.99, 0.99]]) expect((await pixel(canvas, x, y))[3]).toBe(255);
+});
+
+test('adjusts brightness, contrast and colour, with undo', async ({ page }) => {
+  const canvas = page.getByTestId('photo-canvas');
+  const before = await pixel(canvas, 0.8, 0.8);
+  await setSlider(page.getByTestId('adjust-brightness'), 60);
+  await expect.poll(async () => (await pixel(canvas, 0.8, 0.8))[0]).toBeGreaterThan(before[0] + 25);
+  await page.getByTestId('undo').click();
+  await expect.poll(async () => Math.abs((await pixel(canvas, 0.8, 0.8))[0] - before[0])).toBeLessThan(3);
+  await page.getByTestId('preset-mono').click();
+  await expect.poll(async () => {
+    const [r, g, b] = await pixel(canvas, 0.8, 0.8);
+    return Math.max(r, g, b) - Math.min(r, g, b);
+  }).toBeLessThan(4);
+});
+
+test('draws arrows, shapes and text as editable layers', async ({ page }) => {
+  const canvas = page.getByTestId('photo-canvas');
+  await page.getByTestId('tool-arrow').click();
+  await drag(page, await at(canvas, 0.2, 0.8), await at(canvas, 0.5, 0.8));
+  await expect(page.getByTestId('layer-row')).toHaveCount(2);
+  near(await pixel(canvas, 0.3, 0.8), [239, 68, 68], 20);
+
+  await page.keyboard.press('r');
+  await drag(page, await at(canvas, 0.1, 0.1), await at(canvas, 0.3, 0.3));
+  await expect(page.getByTestId('layer-row')).toHaveCount(3);
+
+  await page.getByTestId('tool-text').click();
+  const p = await at(canvas, 0.7, 0.5);
+  await page.mouse.click(p.x, p.y);
+  await expect(page.getByTestId('text-content')).toBeFocused();
+  await page.keyboard.type('測試 Text');
+  await expect(page.getByTestId('layer-row').first()).toContainText('測試 Text');
+
+  // Drag the arrow down: the old place shows the photo again.
+  await page.keyboard.press('Escape');
+  await page.getByTestId('text-content').blur();
+  const grab = await at(canvas, 0.35, 0.8);
+  await drag(page, grab, { x: grab.x, y: grab.y - 60 });
+  await expect.poll(async () => (await pixel(canvas, 0.3, 0.8))[0]).toBeLessThan(120);
+});
+
+test('mosaic and blur hide what is beneath and can be removed again', async ({ page }) => {
+  const canvas = page.getByTestId('photo-canvas');
+  await page.getByTestId('tool-line').click();
+  await drag(page, await at(canvas, 0.6, 0.5), await at(canvas, 0.8, 0.5));
+  const plain = (await pixel(canvas, 0.7, 0.5))[0];
+  expect(plain).toBeGreaterThan(200);
+  for (const tool of ['tool-mosaic', 'tool-blur']) {
+    await page.getByTestId(tool).click();
+    await drag(page, await at(canvas, 0.55, 0.4), await at(canvas, 0.85, 0.6));
+    await expect.poll(async () => (await pixel(canvas, 0.7, 0.5))[0], tool).toBeLessThan(plain - 15);
+    await page.getByTestId('layer-delete').click();
+    await expect.poll(async () => (await pixel(canvas, 0.7, 0.5))[0]).toBeGreaterThan(plain - 3);
+  }
+});
+
+test('manages layers: order, visibility, duplicate, merge, delete', async ({ page }) => {
+  await choose(page, page.getByTestId('add-image'), ['portrait.jpg']);
+  const rows = page.getByTestId('layer-row');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText('portrait');
+  await page.getByTestId('layer-down').click();
+  await expect(rows.first()).toContainText('photo');
+  await page.getByTestId('layer-up').click();
+  const canvas = page.getByTestId('photo-canvas');
+  const covered = await pixel(canvas, 0.5, 0.5);
+  await rows.first().getByRole('button', { name: '隱藏' }).click();
+  await expect.poll(async () => String(await pixel(canvas, 0.5, 0.5))).not.toBe(String(covered));
+  await rows.first().getByRole('button', { name: '顯示' }).click();
+  await page.getByTestId('layer-duplicate').click();
+  await expect(rows).toHaveCount(3);
+  await page.getByTestId('layer-merge').click();
+  await expect(rows).toHaveCount(2);
+  await page.getByTestId('layer-delete').click();
+  await expect(rows).toHaveCount(1);
+});
+
+test('stitches several pictures', async ({ page }) => {
+  await page.getByTestId('open-stitch').click();
+  await choose(page, page.getByTestId('stitch-add'), ['photo.png', 'portrait.jpg', 'photo.png']);
+  await expect(page.getByTestId('create-stitch')).toBeEnabled();
+  await page.getByRole('button', { name: '直向' }).click();
+  await page.getByTestId('create-stitch').click();
+  await expect(size(page)).toHaveText('1232 × 3464');
+  await expect(page.getByTestId('layer-row')).toHaveCount(3);
+});
+
+for (const [format, magic] of [['image/jpeg', 'ffd8ff'], ['image/png', '89504e47'], ['image/webp', '52494646']] as const) {
+  test(`exports ${format} at full size`, async ({ page }) => {
+    await page.getByTestId('open-export').click();
+    await page.getByTestId('export-format').selectOption(format);
+    const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('do-export').click()]);
+    const bytes = await readFile(await file.path());
+    expect(bytes.toString('hex', 0, magic.length / 2)).toBe(magic);
+    const dims = await page.evaluate(async ([b64, type]) => {
+      const bmp = await createImageBitmap(await (await fetch(`data:${type};base64,${b64}`)).blob());
+      return [bmp.width, bmp.height];
+    }, [bytes.toString('base64'), format] as const);
+    expect(dims).toEqual([1200, 800]);
+  });
+}
+
+test('saves a project file, reopens it, and restores drafts after a reload', async ({ page }) => {
+  await page.getByTestId('tool-rect').click();
+  const canvas = page.getByTestId('photo-canvas');
+  await drag(page, await at(canvas, 0.2, 0.2), await at(canvas, 0.6, 0.6));
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-project').click()]);
+  expect(file.suggestedFilename()).toBe('photo.pixlet');
+  const saved = await file.path();
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await page.getByTestId('resume-photo').click();
+  await expect(page.getByTestId('layer-row')).toHaveCount(2);
+  await page.getByTestId('go-home').click();
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByTestId('open-project').click()]);
+  await chooser.setFiles({ name: 'x.pixlet', mimeType: '', buffer: await readFile(saved) });
+  await expect(page.getByTestId('layer-row')).toHaveCount(2);
+  near(await pixel(canvas, 0.8, 0.8), [42, 111, 143], 12);
+});

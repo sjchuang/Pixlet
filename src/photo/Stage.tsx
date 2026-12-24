@@ -1,0 +1,257 @@
+import { useComputed, useSignal, useSignalEffect } from '@preact/signals';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { backendEpoch } from '../engine/gpu';
+import { type Handle, type Rect, fitAspect, hitBox, inscribedRect, resizeRect } from '../lib/geometry';
+import { t } from '../lib/i18n';
+import { clamp, dragGesture, isTyping, px } from '../lib/util';
+import { Gizmo } from '../ui/Gizmo';
+import type { Layer } from './model';
+import { addLayer, effectLayer, isLine, lineBox, penLayer, scaleLayer, shapeLayer, straightenDoc, textLayer } from './ops';
+import { renderPhoto } from './render';
+import { edit, editingText, fitRequest, history, look, selected, selectedId, tool } from './store';
+import { cropState, view } from './view';
+
+const MARGIN = 48;
+
+export function Stage() {
+  const host = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const doc = history.value;
+  const size = useSignal({ w: 0, h: 0 });
+  /** What is being drawn right now, in document coordinates. */
+  const draft = useSignal<Layer | null>(null);
+  const panning = useSignal(false);
+
+  const shown = useComputed(() => {
+    const d = history.value;
+    if (!d) return null;
+    const angle = tool.value === 'crop' ? cropState.value?.angle ?? 0 : 0;
+    const base = angle ? straightenDoc(d, angle) : d;
+    return draft.value ? addLayer(base, draft.value) : base;
+  });
+
+  const fit = () => {
+    const d = history.peek();
+    const { w, h } = size.peek();
+    if (!d || !w || !h) return;
+    const zoom = clamp(Math.min((w - MARGIN * 2) / d.width, (h - MARGIN * 2) / d.height, 1), 0.01, 32);
+    view.value = { zoom, x: (w - d.width * zoom) / 2, y: (h - d.height * zoom) / 2, fitted: true };
+  };
+
+  useLayoutEffect(() => {
+    const ro = new ResizeObserver(([e]) => {
+      size.value = { w: e.contentRect.width, h: e.contentRect.height };
+    });
+    ro.observe(host.current!);
+    return () => ro.disconnect();
+  }, []);
+
+  useSignalEffect(() => {
+    void fitRequest.value;
+    void size.value;
+    fit();
+  });
+  // Cropping or rotating changes the document's size; refit unless the user has zoomed.
+  useEffect(() => {
+    if (view.peek().fitted) fit();
+  }, [doc?.width, doc?.height]);
+
+  useSignalEffect(() => {
+    const d = shown.value;
+    const { zoom } = view.value;
+    void backendEpoch.value;
+    if (!d) return;
+    const id = requestAnimationFrame(() => {
+      if (!canvas.current) return;
+      const scale = Math.min(1, zoom * devicePixelRatio);
+      renderPhoto(canvas.current, d, scale);
+    });
+    return () => cancelAnimationFrame(id);
+  });
+
+  const zoomAt = (factor: number, mx: number, my: number) => {
+    const v = view.peek();
+    const zoom = clamp(v.zoom * factor, 0.01, 32);
+    const k = zoom / v.zoom;
+    view.value = { zoom, x: mx - (mx - v.x) * k, y: my - (my - v.y) * k, fitted: false };
+  };
+  useEffect(() => {
+    const el = host.current!;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      if (e.ctrlKey || e.metaKey || !e.shiftKey) zoomAt(Math.exp(-clamp(e.deltaY, -120, 120) * 0.0022), e.clientX - r.left, e.clientY - r.top);
+      else view.value = { ...view.peek(), x: view.peek().x - (e.deltaX || e.deltaY), fitted: false };
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    const space = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || isTyping(e)) return;
+      e.preventDefault();
+      panning.value = e.type === 'keydown';
+    };
+    window.addEventListener('keydown', space);
+    window.addEventListener('keyup', space);
+    return () => {
+      el.removeEventListener('wheel', wheel);
+      window.removeEventListener('keydown', space);
+      window.removeEventListener('keyup', space);
+    };
+  }, []);
+
+  if (!doc) return <div class="stage" ref={host} />;
+  const { zoom, x, y } = view.value;
+  const active = tool.value;
+  const sel = selected.value;
+
+  const toDoc = (e: PointerEvent): [number, number] => {
+    const r = host.current!.getBoundingClientRect();
+    const v = view.peek();
+    return [(e.clientX - r.left - v.x) / v.zoom, (e.clientY - r.top - v.y) / v.zoom];
+  };
+
+  const down = (e: PointerEvent) => {
+    if (e.button === 1 || panning.peek()) {
+      const v = view.peek();
+      dragGesture(e, (dx, dy) => (view.value = { ...v, x: v.x + dx, y: v.y + dy, fitted: false }));
+      return;
+    }
+    if (e.button !== 0 || active === 'crop') return;
+    const [dx, dy] = toDoc(e);
+    if (active === 'select') return selectAt(e, dx, dy);
+    if (active === 'text') {
+      const l = textLayer(doc, t('輸入文字', 'Your text'), { x: dx, y: dy });
+      edit((d) => addLayer(d, l));
+      selectedId.value = l.id;
+      editingText.value = l.id;
+      tool.value = 'select';
+      return;
+    }
+    drawAt(e, dx, dy);
+  };
+
+  const selectAt = (e: PointerEvent, x0: number, y0: number) => {
+    const pad = 6 / zoom;
+    const hit = [...doc.layers].reverse().find((l) => l.visible && !l.locked && hitBox(isLine(l) ? { ...l, h: Math.max(l.h, pad * 2) } : l, x0, y0, l.type === 'shape' ? pad : 0));
+    selectedId.value = hit?.id ?? null;
+    if (!hit) return;
+    // Dragging a layer that was not selected yet selects and moves it in one go.
+    const key = `!move-${Date.now()}`;
+    dragGesture(e, (dx, dy) => edit((d) => ({ ...d, layers: d.layers.map((l) => (l.id === hit.id ? { ...hit, cx: hit.cx + dx / zoom, cy: hit.cy + dy / zoom } : l)) }), key));
+  };
+
+  const drawAt = (e: PointerEvent, x0: number, y0: number) => {
+    const lk = look.peek();
+    const points: [number, number][] = [[x0, y0]];
+    selectedId.value = null;
+    const names: Record<string, string> = {
+      rect: t('矩形', 'Rectangle'), ellipse: t('橢圓', 'Ellipse'), line: t('線條', 'Line'), arrow: t('箭頭', 'Arrow'),
+      pen: t('畫筆', 'Pen'), mosaic: t('馬賽克', 'Mosaic'), blur: t('模糊', 'Blur'),
+    };
+    const build = (ev: PointerEvent): Layer => {
+      let [x1, y1] = toDoc(ev);
+      const name = names[active];
+      if (active === 'pen') {
+        points.push([x1, y1]);
+        return penLayer(name, points, lk.stroke ?? '#ef4444', lk.width);
+      }
+      if (active === 'line' || active === 'arrow') {
+        if (ev.shiftKey) {
+          const a = (Math.round(Math.atan2(y1 - y0, x1 - x0) / (Math.PI / 12)) * Math.PI) / 12;
+          const len = Math.hypot(x1 - x0, y1 - y0);
+          [x1, y1] = [x0 + Math.cos(a) * len, y0 + Math.sin(a) * len];
+        }
+        return { ...shapeLayer(active, name, { x: 0, y: 0, w: 1, h: 1 }, { stroke: lk.stroke ?? '#ef4444', strokeWidth: lk.width, fill: null }), ...lineBox(x0, y0, x1, y1, lk.width) };
+      }
+      let w = Math.abs(x1 - x0);
+      let h = Math.abs(y1 - y0);
+      if (ev.shiftKey) w = h = Math.max(w, h);
+      const r: Rect = { x: x1 < x0 ? x0 - w : x0, y: y1 < y0 ? y0 - h : y0, w: Math.max(1, w), h: Math.max(1, h) };
+      if (active === 'mosaic' || active === 'blur') return effectLayer(active, name, r, lk.ellipse, lk.strength);
+      const stroke = lk.stroke ?? (lk.fill ? null : '#ef4444');
+      return shapeLayer(active as 'rect' | 'ellipse', name, r, { stroke, strokeWidth: lk.width, fill: lk.fill });
+    };
+    dragGesture(e, (_x, _y, ev) => (draft.value = build(ev)), () => {
+      const l = draft.peek();
+      draft.value = null;
+      if (!l) return;
+      edit((d) => addLayer(d, l));
+      // The pen and the redaction tools are usually used several times in a row.
+      if (active !== 'pen') selectedId.value = l.id;
+      if (!['pen', 'mosaic', 'blur'].includes(active)) tool.value = 'select';
+    });
+  };
+
+  const change = (next: { cx: number; cy: number; w: number; h: number; rot: number }, kind: 'move' | 'resize' | 'rotate') => {
+    if (!sel) return;
+    let l: Layer = { ...sel, ...next };
+    if (sel.type === 'text' && kind === 'resize') {
+      const k = next.w / sel.w;
+      const s = scaleLayer({ ...sel, cx: 0, cy: 0 }, k);
+      l = { ...s, cx: next.cx, cy: next.cy, rot: next.rot };
+    } else if (isLine(sel)) l = { ...sel, cx: next.cx, cy: next.cy, w: next.w, rot: next.rot };
+    edit((d) => ({ ...d, layers: d.layers.map((q) => (q.id === sel.id ? l : q)) }), gestureKey());
+  };
+
+  return (
+    <div class={`stage tool-${active} ${panning.value ? 'panning' : ''}`} ref={host} onPointerDown={down} data-testid="stage">
+      <div class="paper" style={{ transform: `translate(${x}px, ${y}px)`, ...px({ width: doc.width * zoom, height: doc.height * zoom }) }}>
+        <canvas ref={canvas} data-testid="photo-canvas" class={zoom >= 3 ? 'pixelated' : ''} />
+        {active === 'select' && sel && !sel.locked && sel.visible && !panning.value && (
+          <Gizmo box={sel} zoom={zoom} frame={{ w: doc.width, h: doc.height }} line={isLine(sel)}
+            keepAspect={sel.type === 'image' || sel.type === 'text'} edges={sel.type !== 'text' && sel.type !== 'image'}
+            onChange={change} onEnd={endGesture} onDoubleClick={() => sel.type === 'text' && (editingText.value = sel.id)} />
+        )}
+        {active === 'crop' && <CropOverlay zoom={zoom} />}
+      </div>
+    </div>
+  );
+}
+
+let gesture = 0;
+const gestureKey = () => `!gizmo-${gesture}`;
+const endGesture = () => void gesture++;
+
+/* ---- crop ---- */
+
+const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+
+function CropOverlay({ zoom }: { zoom: number }) {
+  const d = history.value!;
+  const c = cropState.value;
+  if (!c) return null;
+  const bounds = { w: d.width, h: d.height };
+  const set = (rect: Rect) => (cropState.value = { ...cropState.peek()!, rect });
+  const start = (h: Handle | null) => (e: PointerEvent) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    const r = c.rect;
+    dragGesture(e, (dx, dy) =>
+      set(h ? resizeRect(r, h, dx / zoom, dy / zoom, bounds, c.aspect)
+        : { ...r, x: clamp(r.x + dx / zoom, 0, bounds.w - r.w), y: clamp(r.y + dy / zoom, 0, bounds.h - r.h) }));
+  };
+  const s = px({ left: c.rect.x * zoom, top: c.rect.y * zoom, width: c.rect.w * zoom, height: c.rect.h * zoom });
+  return (
+    <div class="crop-clip">
+      <div class="crop" style={s} onPointerDown={start(null)} data-testid="crop-box">
+        <i class="v a" /><i class="v b" /><i class="h a" /><i class="h b" />
+        {HANDLES.map((h) => <b key={h} class={h} onPointerDown={start(h)} data-handle={h} />)}
+        <span class="crop-size">{Math.round(c.rect.w)} × {Math.round(c.rect.h)}</span>
+      </div>
+    </div>
+  );
+}
+
+export function startCrop() {
+  const d = history.peek();
+  if (!d) return;
+  cropState.value = { rect: { x: 0, y: 0, w: d.width, h: d.height }, angle: 0, aspect: null };
+  selectedId.value = null;
+  tool.value = 'crop';
+}
+export function setCrop(patch: { angle?: number; aspect?: number | null }) {
+  const d = history.peek()!;
+  const c = { ...cropState.peek()!, ...patch };
+  // Straightening tilts the picture, so keep the frame clear of the empty corners.
+  const area = c.angle ? inscribedRect(d.width, d.height, c.angle, c.aspect ?? d.width / d.height) : fitAspect(d.width, d.height, c.aspect);
+  cropState.value = { ...c, rect: { x: (d.width - area.w) / 2, y: (d.height - area.h) / 2, w: area.w, h: area.h } };
+}

@@ -1,0 +1,101 @@
+import { signal } from '@preact/signals';
+import { ctx2d, makeCanvas, uid } from '../lib/util';
+
+/** An imported file. Documents refer to assets by id and never hold pixels themselves. */
+export interface Asset {
+  id: string;
+  name: string;
+  kind: 'image' | 'video' | 'audio';
+  blob: Blob;
+  width: number;
+  height: number;
+  /** Seconds; 0 for images. */
+  duration: number;
+  hasAudio: boolean;
+}
+export type AssetMeta = Omit<Asset, 'blob'>;
+
+/** Per-asset data that can be rebuilt from the file at any time. */
+export interface AssetView {
+  thumb?: string;
+  /** Peak level per 1/PEAKS_PER_SECOND s, 0-255. */
+  peaks?: Uint8Array;
+  strip?: { interval: number; frames: HTMLCanvasElement[] };
+}
+export const PEAKS_PER_SECOND = 50;
+
+const registry = new Map<string, Asset>();
+const bitmaps = new Map<string, ImageBitmap>();
+const mips = new Map<string, HTMLCanvasElement[]>();
+export const assetViews = signal<Record<string, AssetView>>({});
+
+export const getAsset = (id: string) => registry.get(id);
+export const getBitmap = (id: string) => bitmaps.get(id);
+export const putAsset = (a: Asset) => void registry.set(a.id, a);
+export const setAssetView = (id: string, patch: AssetView) => {
+  assetViews.value = { ...assetViews.peek(), [id]: { ...assetViews.peek()[id], ...patch } };
+};
+
+const MAX_IMAGE_SIDE = 16384;
+
+async function decodeImage(blob: Blob): Promise<ImageBitmap> {
+  try {
+    return await createImageBitmap(blob, { imageOrientation: 'from-image' });
+  } catch (cause) {
+    // SVG has no intrinsic bitmap, so it goes through an <img>.
+    if (!blob.type.includes('svg')) throw new Error('unsupported-image', { cause });
+    const url = URL.createObjectURL(blob);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const w = img.naturalWidth || 1024;
+      const h = img.naturalHeight || 1024;
+      const c = makeCanvas(w, h);
+      ctx2d(c).drawImage(img, 0, 0, w, h);
+      return await createImageBitmap(c);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+}
+
+export async function registerImage(asset: Asset): Promise<Asset> {
+  const bmp = await decodeImage(asset.blob);
+  if (bmp.width > MAX_IMAGE_SIDE || bmp.height > MAX_IMAGE_SIDE) {
+    bmp.close();
+    throw new Error('image-too-large');
+  }
+  const full = { ...asset, width: bmp.width, height: bmp.height };
+  bitmaps.set(asset.id, bmp);
+  registry.set(asset.id, full);
+  const k = Math.min(1, 240 / Math.max(bmp.width, bmp.height));
+  const c = makeCanvas(bmp.width * k, bmp.height * k);
+  ctx2d(c).drawImage(bmp, 0, 0, c.width, c.height);
+  setAssetView(asset.id, { thumb: c.toDataURL('image/webp', 0.8) });
+  return full;
+}
+
+export function importImage(blob: Blob, name: string): Promise<Asset> {
+  return registerImage({ id: uid(), name, kind: 'image', blob, width: 0, height: 0, duration: 0, hasAudio: false });
+}
+
+/** Picks a pre-shrunk copy just large enough for the size on screen: faster and cleaner than one big downscale. */
+export function mipFor(id: string, neededW: number): HTMLCanvasElement | ImageBitmap | null {
+  const bmp = bitmaps.get(id);
+  if (!bmp) return null;
+  let level = 0;
+  while (bmp.width / 2 ** (level + 1) >= neededW && level < 6 && Math.min(bmp.width, bmp.height) / 2 ** (level + 1) >= 1) level++;
+  if (!level) return bmp;
+  const chain = mips.get(id) ?? [];
+  mips.set(id, chain);
+  for (let i = chain.length; i < level; i++) {
+    const src = i ? chain[i - 1] : bmp;
+    const c = makeCanvas(src.width / 2, src.height / 2);
+    ctx2d(c).drawImage(src, 0, 0, c.width, c.height);
+    chain.push(c);
+  }
+  return chain[level - 1];
+}
+
+export const toMeta = ({ blob: _blob, ...meta }: Asset): AssetMeta => meta;
