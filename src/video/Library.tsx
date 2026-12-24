@@ -3,12 +3,12 @@ import { AudioLines, Captions, Clapperboard, FileDown, FileUp, Plus, Trash2, Typ
 import { assetViews, getAsset } from '../engine/assets';
 import { t } from '../lib/i18n';
 import { formatTime } from '../lib/util';
-import { Button, notify } from '../ui/kit';
+import { Button, busy, notify } from '../ui/kit';
 import { SUBTITLE, addText, chooseMedia, exportSubtitles, importSubtitles, placeAsset, textClips } from './actions';
 import type { TextClip } from './model';
 import { patchClip, removeClip } from './ops';
 import { player } from './player';
-import { edit, history, selectedId } from './store';
+import { edit, history, importing, selectedId } from './store';
 import { ASSET_MIME } from './Timeline';
 
 type Tab = 'media' | 'text' | 'subtitles';
@@ -37,6 +37,7 @@ export function Library() {
 
 function Media() {
   const p = history.value;
+  const waiting = importing.value;
   const items = (p?.media ?? []).flatMap((id) => getAsset(id) ?? []);
   const remove = (id: string) => {
     if (p!.tracks.some((x) => x.clips.some((c) => 'assetId' in c && c.assetId === id))) {
@@ -47,8 +48,8 @@ function Media() {
   };
   return (
     <>
-      <Button variant="primary" icon={Plus} onClick={() => void chooseMedia()} testId="import-media">{t('匯入媒體', 'Import media')}</Button>
-      {!items.length && <p class="hint">{t('支援影片、音樂和圖片。也可以直接拖放檔案進來。', 'Videos, music and pictures. You can also drop files here.')}</p>}
+      <Button variant="primary" icon={Plus} disabled={!!busy.value} onClick={() => void chooseMedia()} testId="import-media">{waiting ? t('匯入中…', 'Importing…') : t('匯入媒體', 'Import media')}</Button>
+      {!items.length && !waiting && <p class="hint">{t('支援影片、音樂和圖片。也可以直接拖放檔案進來。', 'Videos, music and pictures. You can also drop files here.')}</p>}
       <ul class="media-grid">
         {items.map((a) => (
           <li key={a.id} draggable onDragStart={(e) => { e.dataTransfer!.setData(ASSET_MIME, a.id); e.dataTransfer!.effectAllowed = 'copy'; }} data-testid="media-item">
@@ -56,12 +57,28 @@ function Media() {
               {assetViews.value[a.id]?.thumb ? <img src={assetViews.value[a.id].thumb} alt="" draggable={false} /> : <AudioLines size={24} strokeWidth={1.4} />}
               {a.duration > 0 && <small>{formatTime(a.duration, false)}</small>}
               <i><Plus size={16} /></i>
+              {assetViews.value[a.id]?.progress !== undefined && <Progress ratio={assetViews.value[a.id].progress!} label={t('準備預覽', 'Preparing')} />}
             </button>
             <div><span title={a.name}>{a.name}</span><Button small variant="ghost" icon={Trash2} title={t('移除素材', 'Remove')} onClick={() => remove(a.id)} /></div>
           </li>
         ))}
+        {waiting?.names.map((name, i) => (
+          <li key={`import-${i}`} data-testid="media-importing">
+            <div class="media-thumb"><Progress ratio={i ? 0 : waiting.ratio} label={i ? t('等待中', 'Waiting') : t('匯入中', 'Importing')} /></div>
+            <div><span title={name}>{name}</span></div>
+          </li>
+        ))}
       </ul>
     </>
+  );
+}
+
+function Progress({ ratio, label }: { ratio: number | null; label: string }) {
+  return (
+    <span class="media-progress">
+      <em>{label}{ratio ? ` ${Math.round(ratio * 100)}%` : ''}</em>
+      <span class={`bar ${ratio === null ? 'loop' : ''}`}><b style={{ width: ratio === null ? undefined : `${ratio * 100}%` }} /></span>
+    </span>
   );
 }
 

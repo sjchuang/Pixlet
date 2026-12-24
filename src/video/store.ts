@@ -6,7 +6,6 @@ import { t } from '../lib/i18n';
 import type { ProjectFile } from '../lib/project-file';
 import { stripExt, uid } from '../lib/util';
 import type { Clip, VideoProject } from './model';
-import { ASPECTS } from './model';
 import { clipFromAsset, findClip, insertClip, newProject, patchClip, projectDuration, usedMedia } from './ops';
 import { player, time } from './player';
 
@@ -45,6 +44,9 @@ export const patchSelected = (patch: Partial<Clip>, key?: string) => {
   if (id) edit((p) => patchClip(p, id, patch), key && `${key}-${id}`);
 };
 
+/** Files still being imported, the current one first. `ratio` is known only while converting. */
+export const importing = signal<{ names: string[]; ratio: number | null } | null>(null);
+
 export type MediaFile = { blob: Blob; name: string };
 const IMAGE = /\.(png|jpe?g|webp|gif|bmp|avif|svg)$/i;
 
@@ -57,13 +59,7 @@ export async function importFile(f: MediaFile, onConvert?: (ratio: number) => vo
 export function addAsset(a: Asset, at: number | 'end' | null = 'end', trackId?: string) {
   const fresh = !history.peek() || (projectDuration(history.peek()!) === 0 && !history.peek()!.media.length);
   edit((p) => {
-    let next = p.media.includes(a.id) ? p : { ...p, media: [...p.media, a.id] };
-    // The first video or picture decides the frame's shape.
-    if (fresh && a.width) {
-      const ratio = a.width / a.height;
-      const best = [...ASPECTS].sort((x, y) => Math.abs(Math.log(x.w / x.h / ratio)) - Math.abs(Math.log(y.w / y.h / ratio)))[0];
-      next = { ...next, width: best.w, height: best.h };
-    }
+    const next = p.media.includes(a.id) ? p : { ...p, media: [...p.media, a.id] };
     if (at === null) return next;
     const clip = clipFromAsset(a);
     selectedId.value = clip.id;

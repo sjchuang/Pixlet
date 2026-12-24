@@ -156,6 +156,31 @@ test('opens the transition settings from the timeline', async ({ page }) => {
   await expect(tab('轉場')).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('sets a custom frame size for preview and export', async ({ page }) => {
+  await expect(page.getByTestId('frame-size')).toHaveText('1920 × 1080');
+  // Importing never changes the frame.
+  const field = async (id: string, v: string) => { await page.getByTestId(id).fill(v); await page.getByTestId(id).press('Enter'); };
+  await field('frame-w', '800');
+  await field('frame-h', '601');
+  await expect(page.getByTestId('frame-h')).toHaveValue('602');
+  await addTwo(page);
+  await expect(page.getByTestId('frame-size')).toHaveText('800 × 602');
+  const box = (await canvas(page).boundingBox())!;
+  expect(box.width / box.height).toBeCloseTo(800 / 602, 1);
+  await page.getByTestId('open-export').click();
+  await expect(page.getByTestId('export-size')).toHaveValue('602');
+  await page.getByTestId('export-format').selectOption('webm');
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('do-export').click()]);
+  expect((await probe(await readFile(await file.path()))).size).toEqual([800, 602]);
+
+  // The size next to the clock leads to these settings, whatever is selected.
+  await clips(page).first().click({ position: { x: 30, y: 30 } });
+  await expect(page.getByTestId('frame-w')).toHaveCount(0);
+  await page.getByTestId('frame-size').click();
+  await page.getByTestId('frame-source').click();
+  await expect(page.getByTestId('frame-w')).not.toHaveValue('800');
+});
+
 test('grades, transforms and crops a clip', async ({ page }) => {
   await choose(page, page.getByTestId('import-media'), ['blue.webm']);
   await expect.poll(() => isBlue(page)).toBe(true);
@@ -264,6 +289,28 @@ test('moves pictures between the two editors', async ({ page }) => {
   await page.getByTestId('open-export').click();
   await page.getByRole('button', { name: '用於影片' }).click();
   await expect(clips(page, 'image')).toHaveCount(1);
+});
+
+test('shows import progress and takes one batch at a time', async ({ page }) => {
+  const button = page.getByTestId('import-media');
+  await expect(button).toBeEnabled();
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button.click()]);
+  await chooser.setFiles(['legacy.avi', 'a.webm'].map((n) => `tests/fixtures/${n}`));
+  await expect(page.getByTestId('media-importing')).toHaveCount(2);
+  await expect(page.getByTestId('busy')).toContainText('(1/2) legacy.avi');
+  await expect(button).toBeDisabled();
+  // Dropping more files meanwhile is turned away too.
+  await page.evaluate(() => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(['x'], 'again.mp4', { type: 'video/mp4' }));
+    window.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }));
+  });
+  await expect(page.locator('.notice')).toContainText('請稍候');
+  await expect(page.getByTestId('media-item')).toHaveCount(2, { timeout: 60_000 });
+  await expect(page.getByTestId('media-importing')).toHaveCount(0);
+  await expect(page.locator('.media-progress')).toHaveCount(0);
+  await expect(button).toBeEnabled();
+  await expect(clips(page)).toHaveCount(2);
 });
 
 test('reports a file it cannot use', async ({ page }) => {

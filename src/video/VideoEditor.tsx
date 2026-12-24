@@ -6,7 +6,7 @@ import { formatBytes, isTyping } from '../lib/util';
 import { Button, Modal, Select, busy, explain, notify } from '../ui/kit';
 import { TopBar, saveProjectFile } from '../ui/TopBar';
 import { copySelected, deleteSelected, duplicateSelected, pasteCopied, splitAtPlayhead } from './actions';
-import { type ExportOptions, exportVideo, outputSize, videoBitrate } from './exporter';
+import { type ExportOptions, exportSizes, exportVideo, outputSize, videoBitrate } from './exporter';
 import { Inspector } from './Inspector';
 import { Library } from './Library';
 import { FRAME, Preview } from './Preview';
@@ -58,7 +58,8 @@ export function VideoEditor() {
 
 function ExportDialog({ onClose }: { onClose: () => void }) {
   const p = history.value!;
-  const o = useSignal<ExportOptions>({ format: 'mp4', shortSide: 1080, fps: 30, quality: 'balanced' });
+  const own = Math.min(p.width, p.height);
+  const o = useSignal<ExportOptions>({ format: 'mp4', shortSide: own, fps: 30, quality: 'balanced' });
   const set = (x: Partial<ExportOptions>) => (o.value = { ...o.peek(), ...x });
   const gif = o.value.format === 'gif';
   const { width, height } = outputSize(p, o.value.shortSide);
@@ -95,11 +96,11 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
     <Modal title={t('匯出影片', 'Export video')} onClose={onClose} footer={
       <><Button onClick={onClose}>{t('取消', 'Cancel')}</Button><Button variant="primary" onClick={() => void start()} disabled={!!busy.value} testId="do-export">{t('匯出', 'Export')}</Button></>
     }>
-      <Select label={t('格式', 'Format')} value={o.value.format} testId="export-format" onChange={(format) => set({ format, ...(format === 'gif' ? { fps: 12, shortSide: 360 } : gif ? { fps: 30, shortSide: 1080 } : {}) })} options={[
+      <Select label={t('格式', 'Format')} value={o.value.format} testId="export-format" onChange={(format) => set({ format, ...(format === 'gif' ? { fps: 12, shortSide: 360 } : gif ? { fps: 30, shortSide: own } : {}) })} options={[
         { value: 'mp4', label: t('MP4（H.264，通用）', 'MP4 (H.264, plays everywhere)') }, { value: 'webm', label: t('WebM（VP9）', 'WebM (VP9)') }, { value: 'gif', label: t('GIF 動圖', 'Animated GIF') },
       ]} />
       <Select label={t('解析度', 'Resolution')} value={o.value.shortSide} testId="export-size" onChange={(shortSide) => set({ shortSide })}
-        options={(gif ? [240, 360, 480] : [360, 480, 720, 1080, 1440, 2160]).map((v) => ({ value: v, label: `${v}p` }))} />
+        options={exportSizes(p, gif ? [240, 360, 480] : [360, 480, 720, 1080, 1440, 2160]).map((v) => ({ value: v, label: v === own ? t(`${p.width} × ${p.height}（影片尺寸）`, `${p.width} × ${p.height} (video size)`) : `${v}p` }))} />
       <Select label={t('影格率', 'Frame rate')} value={o.value.fps} testId="export-fps" onChange={(fps) => set({ fps })} options={(gif ? [8, 12, 15] : [24, 25, 30, 50, 60]).map((v) => ({ value: v, label: `${v} fps` }))} />
       {!gif && <Select label={t('品質', 'Quality')} value={o.value.quality} onChange={(quality) => set({ quality })} options={[
         { value: 'small', label: t('檔案較小', 'Smaller file') }, { value: 'balanced', label: t('平衡', 'Balanced') }, { value: 'high', label: t('高品質', 'High quality') },

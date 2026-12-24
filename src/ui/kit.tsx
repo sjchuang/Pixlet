@@ -53,14 +53,21 @@ export function Slider({ label, value, min, max, step = 1, onInput, reset = 0, u
   );
 }
 
-export function NumberField({ label, value, min = 1, max = 16384, onChange, testId }: {
-  label: string; value: number; min?: number; max?: number; onChange: (v: number) => void; testId?: string;
+export function NumberField({ label, value, min = 1, max = 16384, step = 1, onChange, testId }: {
+  label: string; value: number; min?: number; max?: number; step?: number; onChange: (v: number) => void; testId?: string;
 }) {
   return (
     <label class="field">
       <span>{label}</span>
-      <input type="number" min={min} max={max} value={Math.round(value)} data-testid={testId}
-        onChange={(e) => { const el = e.target as HTMLInputElement; const n = Number(el.value); if (el.value && Number.isFinite(n)) onChange(clamp(n, min, max)); else el.value = String(Math.round(value)); }} />
+      <input type="number" min={min} max={max} step={step} value={Math.round(value)} data-testid={testId}
+        onChange={(e) => {
+          const el = e.target as HTMLInputElement;
+          const typed = el.value ? Number(el.value) : NaN;
+          const v = Number.isFinite(typed) ? clamp(Math.round(typed / step) * step, min, max) : Math.round(value);
+          // Written back here, because nothing re-renders when the corrected number equals the old one.
+          el.value = String(v);
+          if (v !== value) onChange(v);
+        }} />
     </label>
   );
 }
@@ -168,6 +175,12 @@ interface Busy {
   cancel?: () => void;
 }
 export const busy = signal<Busy | null>(null);
+
+/** True, with a word to the user, while an import, conversion or export is still running. */
+export function isBusy(): boolean {
+  if (busy.peek()) notify(t('目前的工作還沒完成，請稍候。', 'Please wait for the current task to finish.'));
+  return !!busy.peek();
+}
 
 export function Overlays() {
   const b = busy.value;

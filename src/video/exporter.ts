@@ -25,6 +25,13 @@ export function outputSize(p: Pick<VideoProject, 'width' | 'height'>, shortSide:
   return { width: even(p.width), height: even(p.height) };
 }
 
+/** Resolutions to offer: the usual ones, plus the project's own size. */
+export function exportSizes(p: Pick<VideoProject, 'width' | 'height'>, usual: number[]) {
+  const own = Math.min(p.width, p.height);
+  const fits = usual.filter((s) => s === own || Math.max(...Object.values(outputSize(p, s))) <= 5120);
+  return [...new Set([...fits, own])].sort((a, b) => a - b);
+}
+
 const BITS_PER_PIXEL = { small: 0.045, balanced: 0.085, high: 0.15 };
 export const videoBitrate = (w: number, h: number, fps: number, q: ExportOptions['quality']) =>
   Math.round(Math.max(400_000, w * h * fps * BITS_PER_PIXEL[q]));

@@ -10,7 +10,7 @@ import { VideoEditor } from '../video/VideoEditor';
 import { importFiles } from '../video/actions';
 import * as video from '../video/store';
 import { Home, openProjectFile } from './Home';
-import { Overlays, explain, notify } from './kit';
+import { Overlays, explain, isBusy, notify } from './kit';
 
 let warned = false;
 /** Saves shortly after edits settle, and at once when the window is hidden or closed. */
@@ -49,6 +49,7 @@ export function startAutosave() {
 }
 
 async function openDropped(files: File[]) {
+  if (isBusy()) return;
   const project = files.find((f) => f.name.endsWith('.pixlet'));
   if (project) return openProjectFile(project);
   const named = files.map((f) => ({ blob: f as Blob, name: f.name }));

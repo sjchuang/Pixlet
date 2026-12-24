@@ -3,11 +3,11 @@ import { useEffect, useState } from 'preact/hooks';
 import { assetViews, getAsset } from '../engine/assets';
 import { t } from '../lib/i18n';
 import { clamp } from '../lib/util';
-import { Button, ColorField, Section, Segmented, Select, Slider } from '../ui/kit';
+import { Button, ColorField, NumberField, Section, Segmented, Select, Slider } from '../ui/kit';
 import { AdjustPanel, TextPanel, sampleOf, sampleOfAsset } from '../ui/panels';
 import { canDetach, changeSpeed, detachSelected, styleAllText } from './actions';
 import { ASPECTS, type Clip, DEFAULT_VISUAL, type Picture, type SoundClip, type Transition, type VideoClip, type VisualClip, hasSound, isPicture, isVisual } from './model';
-import { MAX_SPEED, MIN_SPEED } from './ops';
+import { MAX_FRAME, MAX_SPEED, MIN_FRAME, MIN_SPEED, frameSize } from './ops';
 import { edit, editingText, history, inspectorTab, patchSelected, selected } from './store';
 
 type Tab = typeof inspectorTab.value;
@@ -62,13 +62,18 @@ function AudioPanel({ clip: c }: { clip: SoundClip }) {
 function FramePanel() {
   const p = history.value;
   if (!p) return null;
+  const size = (width: number, height: number) => edit((q) => ({ ...q, ...frameSize(width, height) }));
+  const source = p.tracks.filter((x) => x.kind === 'video').reverse().flatMap((x) => x.clips).filter(isPicture).map((c) => getAsset(c.assetId)).find((a) => a?.width);
   const label = ASPECTS.find((a) => Math.abs(a.w / a.h - p.width / p.height) < 0.01)?.label ?? '';
   return (
     <div class="props">
       <Section title={t('畫面', 'Frame')}>
         <div class="chips" data-testid="aspects">
-          {ASPECTS.map((a) => <button type="button" key={a.label} class={a.label === label ? 'on' : ''} onClick={() => edit((q) => ({ ...q, width: a.w, height: a.h }))}>{a.label}</button>)}
+          {ASPECTS.map((a) => <button type="button" key={a.label} class={a.label === label ? 'on' : ''} onClick={() => size(a.w, a.h)}>{a.label}</button>)}
         </div>
+        <NumberField label={t('寬度', 'Width')} value={p.width} min={MIN_FRAME} max={MAX_FRAME} step={2} testId="frame-w" onChange={(w) => size(w, p.height)} />
+        <NumberField label={t('高度', 'Height')} value={p.height} min={MIN_FRAME} max={MAX_FRAME} step={2} testId="frame-h" onChange={(h) => size(p.width, h)} />
+        {source && <Button onClick={() => size(source.width, source.height)} testId="frame-source">{t(`使用素材尺寸 ${source.width} × ${source.height}`, `Use the clip's size, ${source.width} × ${source.height}`)}</Button>}
         <ColorField label={t('底色', 'Backdrop')} value={p.background} onChange={(c) => edit((q) => ({ ...q, background: c! }), 'bg')} />
       </Section>
       <Section><p class="hint">{t('選取時間軸上的片段，就能在這裡調整。', 'Select a clip on the timeline to edit it here.')}</p></Section>

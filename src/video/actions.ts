@@ -4,39 +4,49 @@ import { chooseSaveTarget, pickFiles } from '../lib/files';
 import { t } from '../lib/i18n';
 import { canvasToBlob, uid } from '../lib/util';
 import { addPictures } from '../photo/store';
-import { busy, explain, notify } from '../ui/kit';
+import { busy, explain, isBusy, notify } from '../ui/kit';
 import { type TextClip, clipEnd, isVisual, trackKindOf } from './model';
 import { closeGaps, detachAudio, insertClip, newTrack, removeClip, setSpeed, splitClip, textClip, visibleAt } from './ops';
 import { renderStill, time } from './player';
 import { type Cue, parseSubtitles, toSrt } from './srt';
-import { type MediaFile, addAsset, copied, edit, editingText, history, importFile, selected, selectedId, title } from './store';
+import { type MediaFile, addAsset, copied, edit, editingText, history, importFile, importing, selected, selectedId, title } from './store';
 
 export const MEDIA_ACCEPT = 'video/*,audio/*,image/*,.mkv,.avi,.flv,.wmv,.mov,.ts,.m4a,.flac';
 
+/** Imports one batch at a time; a second one is turned away until the first has finished. */
 export async function importFiles(files: MediaFile[], at: number | 'end' | null = 'end', trackId?: string): Promise<number> {
+  if (!files.length || isBusy()) return 0;
+  const abort = new AbortController();
   let added = 0;
-  for (const f of files) {
-    const abort = new AbortController();
-    try {
-      busy.value = { label: t(`正在讀取 ${f.name}`, `Reading ${f.name}`), ratio: null };
-      const a = await importFile(f, (ratio) => {
-        busy.value = { label: t(`正在轉換 ${f.name}`, `Converting ${f.name}`), ratio: ratio || null, cancel: () => abort.abort() };
-      }, abort.signal);
-      addAsset(a, at, trackId);
-      added++;
-    } catch (e) {
-      if (!abort.signal.aborted) {
+  try {
+    for (const [i, f] of files.entries()) {
+      const count = files.length > 1 ? ` (${i + 1}/${files.length})` : '';
+      const report = (label: string, ratio: number | null) => {
+        if (abort.signal.aborted) return;
+        importing.value = { names: files.slice(i).map((x) => x.name), ratio };
+        busy.value = { label, ratio: files.length > 1 ? (i + (ratio ?? 0)) / files.length : ratio, cancel: () => abort.abort() };
+      };
+      report(t(`正在匯入${count} ${f.name}`, `Importing${count} ${f.name}`), null);
+      try {
+        const a = await importFile(f, (ratio) => report(t(`正在轉換${count} ${f.name}`, `Converting${count} ${f.name}`), ratio || null), abort.signal);
+        if (abort.signal.aborted) break;
+        addAsset(a, at, trackId);
+        added++;
+      } catch (e) {
+        if (abort.signal.aborted) break;
         console.warn('import', e);
         notify(`${f.name}: ${explain(new Error('unsupported-media'))}`, 'error');
       }
-    } finally {
-      busy.value = null;
     }
+  } finally {
+    importing.value = null;
+    busy.value = null;
   }
   return added;
 }
 
 export async function chooseMedia() {
+  if (isBusy()) return 0;
   const files = await pickFiles(MEDIA_ACCEPT);
   return importFiles(files.map((f) => ({ blob: f, name: f.name })));
 }

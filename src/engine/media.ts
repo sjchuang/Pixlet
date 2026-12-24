@@ -96,15 +96,22 @@ async function probeDuration(blob: Blob): Promise<number | undefined> {
 }
 
 export async function buildViews(assetId: string) {
+  const a = getAsset(assetId);
+  // Pictures first, then sound: each fills its share of one bar.
+  const split = a?.kind === 'audio' ? 0 : a?.hasAudio ? 0.5 : 1;
+  const progress = (n: number) => setAssetView(assetId, { progress: Math.min(1, n) });
+  progress(0);
   try {
-    await buildStrip(assetId);
-    await buildPeaks(assetId);
+    await buildStrip(assetId, (n) => progress(n * split));
+    await buildPeaks(assetId, (n) => progress(split + n * (1 - split)));
   } catch (e) {
     console.warn('preview data failed', e);
+  } finally {
+    setAssetView(assetId, { progress: undefined });
   }
 }
 
-async function buildStrip(assetId: string) {
+async function buildStrip(assetId: string, onProgress: (ratio: number) => void) {
   const asset = getAsset(assetId)!;
   const { video } = await openMedia(assetId);
   if (!video) return;
@@ -118,12 +125,13 @@ async function buildStrip(assetId: string) {
   for await (const f of sink.canvasesAtTimestamps(times)) {
     const c = f?.canvas ?? frames[frames.length - 1] ?? makeCanvas(8, 8);
     frames.push(c as HTMLCanvasElement);
+    onProgress(frames.length / count);
     if (frames.length === 1) setAssetView(assetId, { thumb: (c as HTMLCanvasElement).toDataURL('image/webp', 0.8) });
   }
   setAssetView(assetId, { strip: { interval, frames } });
 }
 
-async function buildPeaks(assetId: string) {
+async function buildPeaks(assetId: string, onProgress: (ratio: number) => void) {
   const asset = getAsset(assetId)!;
   const { audio } = await openMedia(assetId);
   if (!audio) return;
@@ -141,6 +149,7 @@ async function buildPeaks(assetId: string) {
     }
     if (performance.now() - lastPublish > 500) {
       lastPublish = performance.now();
+      onProgress(timestamp / asset.duration);
       setAssetView(assetId, { peaks: peaks.slice() });
     }
   }

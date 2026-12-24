@@ -88,10 +88,12 @@ export function Preview() {
 }
 
 function Transport() {
+  const p = history.value!;
   return (
     <div class="transport">
       <div class="row tight">
         <span class="clock" data-testid="clock"><b>{formatTime(time.value)}</b> / {formatTime(duration.value)}</span>
+        <Button small variant="ghost" title={t('設定影片尺寸', 'Set the video size')} onClick={() => (selectedId.value = null)} testId="frame-size">{`${p.width} × ${p.height}`}</Button>
       </div>
       <div class="row tight">
         <Button icon={SkipBack} variant="ghost" title={t('回到開頭 (Home)', 'To start (Home)')} onClick={() => player.seek(0)} />

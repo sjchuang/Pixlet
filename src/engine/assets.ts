@@ -21,6 +21,8 @@ export interface AssetView {
   /** Peak level per 1/PEAKS_PER_SECOND s, 0-255. */
   peaks?: Uint8Array;
   strip?: { interval: number; frames: HTMLCanvasElement[] };
+  /** How far thumbnails and waveform have come, 0-1; undefined when there is nothing left to do. */
+  progress?: number;
 }
 export const PEAKS_PER_SECOND = 50;
 

@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { type Clip, type VideoClip, type VideoProject, clipEnd } from '../../src/video/model';
 import { gainAt } from '../../src/video/mixer';
 import {
-  clipFromAsset, closeGaps, detachAudio, findClip, insertClip, moveClip, nearestGap, newProject, patchClip, projectDuration, removeClip, setSpeed, sourceTime, splitClip,
+  clipFromAsset, closeGaps, detachAudio, findClip, frameSize, insertClip, moveClip, nearestGap, newProject, patchClip, projectDuration, removeClip, setSpeed, sourceTime, splitClip,
   textClip, trimClip, visibleAt,
 } from '../../src/video/ops';
-import { outputSize } from '../../src/video/exporter';
+import { exportSizes, outputSize } from '../../src/video/exporter';
 
 const video = (duration = 10) => clipFromAsset({ id: 'v', name: 'v.mp4', kind: 'video', duration }) as VideoClip;
 const setup = (...lengths: number[]) => {
@@ -125,4 +125,9 @@ it('fades shape the volume', () => {
 it('output sizes are even', () => {
   expect(outputSize({ width: 2520, height: 1080 }, 480)).toEqual({ width: 1120, height: 480 });
   expect(outputSize({ width: 1080, height: 1920 }, 720)).toEqual({ width: 720, height: 1280 });
+  expect(outputSize({ width: 1000, height: 600 }, 600)).toEqual({ width: 1000, height: 600 });
+  expect(exportSizes({ width: 1000, height: 600 }, [360, 720])).toEqual([360, 600, 720]);
+  expect(exportSizes({ width: 4096, height: 400 }, [360, 720])).toEqual([360, 400]);
+  expect(frameSize(7680, 4320)).toEqual({ width: 4096, height: 2304 });
+  expect(frameSize(1001, 3)).toEqual({ width: 1002, height: 64 });
 });

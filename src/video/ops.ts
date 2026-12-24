@@ -158,6 +158,16 @@ export function splitClip(p: VideoProject, id: string, at: number): { project: V
   return { project: mapTrack(p, track.id, (t) => ({ ...t, clips: t.clips.flatMap((x) => (x.id === id ? [left, right] : [x])) })), right: right.id };
 }
 
+export const MIN_FRAME = 64;
+export const MAX_FRAME = 4096;
+
+/** A frame size the encoders accept: even sides within range, scaled down in proportion when too large. */
+export function frameSize(width: number, height: number) {
+  const k = Math.min(1, MAX_FRAME / Math.max(width, height));
+  const side = (n: number) => Math.max(MIN_FRAME, Math.round((n * k) / 2) * 2);
+  return { width: side(width), height: side(height) };
+}
+
 export const MIN_SPEED = 0.1;
 export const MAX_SPEED = 16;
 
