@@ -26,7 +26,9 @@ for (let i = 0; i < 60 && !browser; i++) {
 if (!browser) throw new Error(`Could not reach the app window: ${reason}`);
 
 try {
-  const page = browser.contexts()[0].pages()[0];
+  // The debugging port can answer a moment before the window has its page.
+  const context = browser.contexts()[0];
+  const page = context.pages()[0] ?? (await context.waitForEvent('page', { timeout: 30_000 }));
   page.setDefaultTimeout(30_000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
