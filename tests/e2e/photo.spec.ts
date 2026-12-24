@@ -7,6 +7,8 @@ test.beforeEach(async ({ page }) => {
   await page.getByTestId('start-photo').click();
   await choose(page, page.getByTestId('empty-open'), ['photo.png']);
   await expect(page.getByTestId('layer-row')).toHaveCount(1);
+  // The list can appear a frame before the picture does.
+  await expect.poll(async () => (await pixel(page.getByTestId('photo-canvas'), 0.5, 0.5))[3]).toBe(255);
   (page as unknown as { errors: string[] }).errors = errors;
 });
 test.afterEach(({ page }) => expect((page as unknown as { errors: string[] }).errors).toEqual([]));
