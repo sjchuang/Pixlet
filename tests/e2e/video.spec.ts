@@ -154,6 +154,11 @@ test('opens the transition settings from the timeline', async ({ page }) => {
   await tab('基本').click();
   await page.getByTestId('cut').click();
   await expect(tab('轉場')).toHaveAttribute('aria-pressed', 'true');
+
+  // New text is ready for typing, whichever tab was open.
+  await page.getByTestId('tab-text').click();
+  await page.getByTestId('text-title').click();
+  await expect(page.locator('.side textarea')).toBeFocused();
 });
 
 test('sets a custom frame size for preview and export', async ({ page }) => {

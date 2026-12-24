@@ -3,13 +3,14 @@ import { fileURLToPath } from 'node:url';
 
 export const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url));
 
-/** Fails a test on any uncaught error, and routes saves to normal downloads. */
-export async function open(page: Page) {
+/** Fails a test on any uncaught error, and routes saves to normal downloads. Most tests run in Chinese, as if the user had switched. */
+export async function open(page: Page, language: 'zh' | null = 'zh') {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.addInitScript(() => {
+  await page.addInitScript((l) => {
     delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker;
-  });
+    if (l) localStorage.setItem('pixlet.language', l);
+  }, language);
   await page.goto('/');
   return errors;
 }

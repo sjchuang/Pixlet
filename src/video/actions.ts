@@ -9,7 +9,7 @@ import { type TextClip, clipEnd, isVisual, trackKindOf } from './model';
 import { closeGaps, detachAudio, insertClip, newTrack, removeClip, setSpeed, splitClip, textClip, visibleAt } from './ops';
 import { renderStill, time } from './player';
 import { type Cue, parseSubtitles, toSrt } from './srt';
-import { type MediaFile, addAsset, copied, edit, editingText, history, importFile, importing, selected, selectedId, title } from './store';
+import { type MediaFile, addAsset, copied, edit, editText, history, importFile, importing, selected, selectedId, title } from './store';
 
 export const MEDIA_ACCEPT = 'video/*,audio/*,image/*,.mkv,.avi,.flv,.wmv,.mov,.ts,.m4a,.flac';
 
@@ -56,8 +56,7 @@ export const placeAsset = (a: Asset) => addAsset(a, 'end');
 export function addText(style: Partial<TextClip['style']>, y: number, text = t('輸入文字', 'Your text')) {
   const c = textClip(text, time.peek(), style, y);
   edit((p) => insertClip(p, c, time.peek()));
-  selectedId.value = c.id;
-  editingText.value = c.id;
+  editText(c.id);
 }
 
 export function splitAtPlayhead() {

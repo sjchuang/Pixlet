@@ -1,14 +1,14 @@
-name: 問題回報 Bug report
-description: 有東西壞了或不如預期 Something is broken
+name: Bug report
+description: Something is broken or does not work as expected
 labels: [bug]
 body:
   - type: textarea
     attributes:
-      label: 發生什麼事？ What happened?
-      description: 怎麼做會發生、預期是什麼 · Steps, and what you expected
+      label: What happened?
+      description: The steps, and what you expected
     validations: { required: true }
   - type: input
     attributes:
-      label: 版本與系統 Version and system
+      label: Version and system
       placeholder: Pixlet 0.1.0, Windows 11
     validations: { required: true }

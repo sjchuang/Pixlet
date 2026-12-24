@@ -45,7 +45,7 @@ test('streams an export straight into the chosen file', async ({ page }) => {
   await page.getByTestId('export-format').selectOption('webm');
   await page.getByTestId('export-size').selectOption('360');
   await page.getByTestId('do-export').click();
-  await expect(page.locator('.notice')).toContainText('已匯出 a.webm', { timeout: 60_000 });
+  await expect(page.locator('.notice')).toContainText('Exported a.webm', { timeout: 60_000 });
   const info = await page.evaluate(async () => {
     const f = await (await (await navigator.storage.getDirectory()).getFileHandle('a.webm')).getFile();
     const v = document.createElement('video');
@@ -107,12 +107,47 @@ test('exported sound keeps timing, pitch and fades', async ({ page }) => {
   expect(heard.quiet.peak).toBeLessThan(heard.loud.peak * 0.4);
 });
 
-test('switches to English everywhere', async ({ page }) => {
-  await open(page);
-  await page.getByTestId('toggle-lang').click();
+test('starts in English, switches to Chinese and remembers it', async ({ page }) => {
+  // The browser itself is set to Chinese here; the default stays English all the same.
+  await open(page, null);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   for (const kind of ['photo', 'video'] as const) {
     await page.getByTestId(`start-${kind}`).click();
     expect(await page.locator('#app').innerText()).not.toMatch(/[\u4e00-\u9fff]/);
     await page.getByTestId('go-home').click();
   }
+  await page.getByTestId('toggle-lang').click();
+  await expect(page.getByTestId('start-photo')).toContainText('編輯照片');
+  await page.reload();
+  await expect(page.getByTestId('start-photo')).toContainText('編輯照片');
+});
+
+test('takes Chinese from an input method in the English interface', async ({ page }) => {
+  await open(page, null);
+  await page.getByTestId('start-photo').click();
+  await choose(page, page.getByTestId('empty-open'), ['photo.png']);
+  const ime = await page.context().newCDPSession(page);
+  const compose = async (text: string) => {
+    await ime.send('Input.imeSetComposition', { text: 'ㄓㄨㄥ', selectionStart: 3, selectionEnd: 3 });
+    await ime.send('Input.insertText', { text });
+  };
+  await page.getByTestId('tool-text').click();
+  await page.mouse.click(500, 300);
+  await expect(page.locator('.side textarea')).toBeFocused();
+  await page.keyboard.press('Control+a');
+  await compose('中文標題');
+  await expect(page.locator('.side textarea')).toHaveValue('中文標題');
+  const row = page.getByTestId('layer-row').first();
+  await expect(row).toContainText('中文標題');
+
+  // Enter that picks a word in the input method must not end the renaming.
+  await row.dblclick();
+  const name = row.locator('input');
+  await name.evaluate((el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true })));
+  await expect(name).toBeFocused();
+  await name.press('Control+a');
+  await compose('標題');
+  await name.press('Enter');
+  await expect(row).toContainText('標題');
+  await expect(name).toHaveCount(0);
 });

@@ -13,7 +13,7 @@ import { clipTextLayout, pictureSize } from './compositor';
 import { TEXT_UNIT, type VisualClip, isPicture } from './model';
 import { patchClip } from './ops';
 import { player, playing, time } from './player';
-import { duration, edit, editingText, history, selectedId } from './store';
+import { duration, edit, editText, history, selectedId } from './store';
 
 export const FRAME = 1 / 30;
 let gesture = 0;
@@ -78,7 +78,7 @@ export function Preview() {
           <canvas ref={canvas} data-testid="video-canvas" />
           {sel && box && (
             <Gizmo box={box} zoom={zoom} frame={{ w: p.width, h: p.height }} keepAspect edges={false} onChange={change} onEnd={() => gesture++}
-              onDoubleClick={() => sel.type === 'text' && (editingText.value = sel.id)} />
+              onDoubleClick={() => sel.type === 'text' && editText(sel.id)} />
           )}
         </div>
       </div>

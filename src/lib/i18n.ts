@@ -2,23 +2,27 @@ import { signal } from '@preact/signals';
 
 export type Lang = 'zh' | 'en';
 
+const KEY = 'pixlet.language';
+
+/** English, unless the user has switched. */
 function initialLang(): Lang {
   try {
-    const saved = localStorage.getItem('pixlet.lang');
-    if (saved === 'zh' || saved === 'en') return saved;
+    return localStorage.getItem(KEY) === 'zh' ? 'zh' : 'en';
   } catch {
-    /* storage unavailable */
+    return 'en'; // Storage unavailable.
   }
-  return typeof navigator !== 'undefined' && !navigator.language.startsWith('zh') ? 'en' : 'zh';
 }
 
 export const lang = signal<Lang>(initialLang());
 
+/** Tells the browser which language the page is in, for fonts and screen readers. */
+export const applyLang = () => void (document.documentElement.lang = lang.peek() === 'zh' ? 'zh-Hant' : 'en');
+
 export function setLang(next: Lang) {
   lang.value = next;
-  document.documentElement.lang = next === 'zh' ? 'zh-Hant' : 'en';
+  applyLang();
   try {
-    localStorage.setItem('pixlet.lang', next);
+    localStorage.setItem(KEY, next);
   } catch {
     /* storage unavailable */
   }

@@ -19,6 +19,12 @@ export const inspectorTab = signal<'basic' | 'color' | 'audio' | 'trans'>('basic
 /** The clip taken by Ctrl+C, as it was then, and the track it came from. */
 export const copied: { current: { clip: Clip; trackId: string } | null } = { current: null };
 export const editingText = signal<string | null>(null);
+/** Opens a text clip's field and puts the cursor in it. */
+export function editText(id: string) {
+  selectedId.value = id;
+  inspectorTab.value = 'basic';
+  editingText.value = id;
+}
 export const selected = computed(() => (history.value ? findClip(history.value, selectedId.value) : null));
 export const duration = computed(() => (history.value ? projectDuration(history.value) : 0));
 

@@ -52,7 +52,7 @@ export function LayersPanel({ onDuplicate }: { onDuplicate: (id: string) => void
             {renaming.value === l.id ? (
               <input autoFocus value={l.name} aria-label={t('圖層名稱', 'Layer name')}
                 onBlur={(e) => { const name = (e.target as HTMLInputElement).value.trim(); renaming.value = null; if (name && name !== l.name) edit((x) => patchLayer(x, l.id, { name })); }}
-                onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.isComposing) (e.target as HTMLInputElement).blur(); }} />
             ) : <span class="name">{l.name}</span>}
             <Button small variant="ghost" icon={l.locked ? Lock : LockOpen} title={l.locked ? t('解除鎖定', 'Unlock') : t('鎖定', 'Lock')} onClick={(e) => { e.stopPropagation(); edit((x) => patchLayer(x, l.id, { locked: !l.locked })); }} />
             <Button small variant="ghost" icon={l.visible ? Eye : EyeOff} title={l.visible ? t('隱藏', 'Hide') : t('顯示', 'Show')} onClick={(e) => { e.stopPropagation(); edit((x) => patchLayer(x, l.id, { visible: !l.visible })); }} />

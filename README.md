@@ -1,99 +1,72 @@
 # Pixlet
 
-輕量、開源的照片與影片編輯器。介面簡約，檔案全程在你的電腦上處理。
+A lightweight, open-source editor for photos and videos. The interface is simple, and your files never leave your computer.
 
-[English](README.en.md) · [更新紀錄](CHANGELOG.md) · [架構說明](docs/ARCHITECTURE.md)
+[繁體中文](README.zh-TW.md) · [Changelog](CHANGELOG.md) · [Architecture](docs/ARCHITECTURE.md)
 
-![影片編輯器](docs/video.webp)
-![照片編輯器](docs/photo.webp)
+![Video editor](docs/video.webp)
+![Photo editor](docs/photo.webp)
 
-## 功能
+## Features
 
-**照片**
+**Photos:** crop, straighten, rotate and resize; flips as layers, so you choose what they turn; 13 light and colour adjustments and 10 filters; text, arrows, shapes and pen; mosaic and blur that stay editable; stitching as a grid, column or row; layers with blend modes; JPG, PNG and WebP export.
 
-- 裁切、拉直、旋轉、調整大小
-- 翻轉也是圖層，可以決定要翻轉哪些東西
-- 亮度、對比、曝光、亮部、暗部、飽和度、色溫、色調等 13 項調整，以及 10 種濾鏡
-- 文字、箭頭、線條、矩形、橢圓、畫筆
-- 馬賽克與模糊，加上後仍可移動、調整或刪除
-- 多張圖片拼接：網格、直向、橫向
-- 圖層：排序、混合模式、不透明度、鎖定、合併
-- 匯出 JPG、PNG、WebP
+**Videos:** a multitrack timeline with snapping; trim, split and ripple delete; 0.1× to 16× speed with pitch kept; preset or custom frame sizes; volume, fades and detached audio; subtitles with SRT import and export; 8 transitions; per-clip colour grading, crop and transform; MP4 (H.264), WebM (VP9) and GIF export, up to 4K at 60 fps.
 
-**影片**
+AI tools (background removal, object removal, super-resolution, automatic subtitles) are planned for later versions.
 
-- 多軌時間軸，可自動貼齊
-- 裁切、分割、刪除並補上空隙
-- 0.1× 到 16× 變速，聲音保持原本音高
-- 影片尺寸可選常用比例，也可以自訂寬高
-- 音量、淡入淡出、分離音訊、波形顯示
-- 字幕：直接輸入，或匯入、匯出 SRT，也能匯入 VTT
-- 8 種轉場，可用於片段之間，或作為進場、出場
-- 每個片段可獨立調色、裁切畫面、縮放、旋轉
-- 匯出 MP4（H.264）、WebM（VP9）、GIF，最高 4K 60 fps
+## Install
 
-兩個編輯器可以互通：影片的任一格能直接拿去修圖，修好的圖片也能放進影片。
-
-AI 工具（自動去背、物件移除、影像超解析、自動字幕）規劃在後續版本。
-
-## 安裝
-
-**Windows 一行指令**：在 PowerShell 貼上，就會下載並安裝最新版。
+**One line on Windows**, in PowerShell:
 
 ```powershell
 irm https://raw.githubusercontent.com/sjchuang/pixlet/main/install.ps1 | iex
 ```
 
-**pip**：需要 Python 3.9 以上，安裝後輸入 `pixlet` 開啟。
+**pip**, with Python 3.9 or later:
 
 ```bash
 pip install pixlet
 pixlet
 ```
 
-64 位元 Windows 會開啟桌面程式。macOS 和 Linux 會在瀏覽器開啟，程式仍然在自己的電腦上執行。如果 Linux 不允許直接用 pip 安裝，請改用 `pipx install pixlet`。
+On 64-bit Windows this opens the desktop program. On macOS and Linux it opens in your browser, still running on your own computer. If your Linux does not let pip install programs, use `pipx install pixlet`.
 
-**自行下載**：到 [Releases](https://github.com/sjchuang/pixlet/releases) 選擇檔案。
+**Download** the portable program, the installer or the web build from [Releases](https://github.com/sjchuang/pixlet/releases). The programs are not code-signed yet, so Windows may show a SmartScreen warning the first time: choose **More info**, then **Run anyway**.
 
-| 檔案 | 說明 |
-| --- | --- |
-| `Pixlet-…-windows-x64-portable.exe` | 免安裝版，直接執行 |
-| `Pixlet-…-windows-x64-setup.exe` | Windows 10／11 安裝檔 |
-| `Pixlet-…-web.zip` | 網頁版，放到任何網頁伺服器即可使用 |
+In a browser, Pixlet works best in current Chrome or Edge.
 
-目前的程式沒有數位簽章，第一次執行下載的檔案時，Windows 可能顯示「已保護您的電腦」。請按「其他資訊」，再按「仍要執行」。
+The interface is in English. The button at the top right of the home screen switches to Traditional Chinese, and Pixlet remembers the choice. Text and subtitles can be typed in any language.
 
-在瀏覽器使用時，建議用最新的 Chrome 或 Edge。其他瀏覽器可能缺少部分影片功能。
+## Shortcuts
 
-## 快速鍵
-
-| 影片 | | 照片 | |
+| Video | | Photo | |
 | --- | --- | --- | --- |
-| 播放／暫停 | `空白鍵` | 選取、裁切、文字 | `V` `C` `T` |
-| 分割 | `S` | 箭頭、線條、矩形、橢圓、畫筆 | `A` `L` `R` `O` `P` |
-| 刪除 | `Delete` | 馬賽克、模糊 | `M` `B` |
-| 刪除並補上空隙 | `Shift+Delete` | 符合視窗 | `Ctrl+0` |
-| 前後一格／一秒 | `←` `→`／加 `Shift` | 平移畫面 | 按住`空白鍵`拖曳 |
-| 複製、貼上片段 | `Ctrl+C` `Ctrl+V` | | |
+| Play / pause | `Space` | Select, crop, text | `V` `C` `T` |
+| Split | `S` | Arrow, line, rectangle, ellipse, pen | `A` `L` `R` `O` `P` |
+| Delete | `Delete` | Mosaic, blur | `M` `B` |
+| Delete and close the gap | `Shift+Delete` | Fit to window | `Ctrl+0` |
+| Step one frame / one second | `←` `→` / with `Shift` | Pan | hold `Space` and drag |
+| Copy, paste a clip | `Ctrl+C` `Ctrl+V` | | |
 
-共用：復原 `Ctrl+Z`、重做 `Ctrl+Y`、複製 `Ctrl+D`、儲存專案 `Ctrl+S`、匯出 `Ctrl+E`。
+Both: undo `Ctrl+Z`, redo `Ctrl+Y`, duplicate `Ctrl+D`, save project `Ctrl+S`, export `Ctrl+E`.
 
-## 開發
+## Develop
 
-需要 Node.js 22 以上。桌面版另外需要 [Rust 與 Tauri 的必要工具](https://tauri.app/start/prerequisites/)。
+You need Node.js 22 or later, and [Tauri's prerequisites](https://tauri.app/start/prerequisites/) for the desktop app.
 
 ```bash
 npm install
-npm run dev          # 在瀏覽器開發，http://localhost:5173
-npm run tauri dev    # 桌面視窗
-npm run tauri build  # Windows 安裝檔
-npm test             # 單元測試
+npm run dev          # browser, http://localhost:5173
+npm run tauri dev    # desktop window
+npm run tauri build  # Windows installer
+npm test
 npx playwright install chromium
 npm run build && npm run test:e2e
 ```
 
-歡迎參與，請先看 [CONTRIBUTING.md](CONTRIBUTING.md)。
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## 授權
+## Licence
 
-[GPL-3.0-or-later](LICENSE)。內含的第三方軟體列在 [THIRD_PARTY_NOTICES.txt](public/THIRD_PARTY_NOTICES.txt)。
+[GPL-3.0-or-later](LICENSE). Bundled software is listed in [THIRD_PARTY_NOTICES.txt](public/THIRD_PARTY_NOTICES.txt).

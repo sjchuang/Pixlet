@@ -4,6 +4,7 @@ Issues and pull requests are welcome in Chinese or English.
 
 - Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) first. It is short.
 - Before opening a pull request, run `npm run build`, `npm test` and `npm run test:e2e`.
+- Write comments and documentation in English. `README.zh-TW.md` is the one translation; keep it in step with `README.md`.
 - Every visible string needs both languages: `t('中文', 'English')`.
 - Keep Pixlet light. A new dependency needs a reason in the pull request, and `node scripts/notices.mjs` afterwards.
 - Contributions are accepted under the project's licence, GPL-3.0-or-later.
