@@ -1,4 +1,4 @@
-# Installs the latest Pixlet for the current user:
+# Installs the latest stable Pixlet for the current user:
 #   irm https://raw.githubusercontent.com/sjchuang/pixlet/main/install.ps1 | iex
 # -From takes a folder with the release files instead of downloading them.
 param([string]$From)

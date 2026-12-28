@@ -1,6 +1,7 @@
 name: Release
 
 # Pushing a tag such as v0.1.0 builds everything and prepares a draft release.
+# Versions other than x.y.0 are betas: GitHub marks them as pre-releases, so "latest" stays the stable one.
 # Nothing is public until someone presses Publish on that draft.
 on:
   push:
@@ -35,4 +36,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           awk -v v="${GITHUB_REF_NAME#v}" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > notes.md
-          gh release create "$GITHUB_REF_NAME" --draft --title "Pixlet $GITHUB_REF_NAME" --notes-file notes.md release/*
+          case "$GITHUB_REF_NAME" in
+            *.0) kind=() ;;
+            *) kind=(--prerelease) ;;
+          esac
+          gh release create "$GITHUB_REF_NAME" --draft "${kind[@]}" --title "Pixlet $GITHUB_REF_NAME${kind:+ Beta}" --notes-file notes.md release/*

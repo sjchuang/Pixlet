@@ -28,8 +28,8 @@ pixlet = "pixlet.__main__:main"
 
 # One version for everything.
 [tool.hatch.version]
-path = "../package.json"
-pattern = '"version": "(?P<version>[^"]+)"'
+source = "code"
+path = "version.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/pixlet"]

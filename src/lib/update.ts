@@ -17,47 +17,84 @@ export type UpdateState =
 export const canUpdate = isTauri();
 export const updateState = signal<UpdateState>({ status: 'idle' });
 
-const KEY = 'pixlet.autoUpdate';
+/** Stable versions are x.y.0; every other patch number is a beta. */
+export const isBeta = (version: string) => !version.endsWith('.0');
+
 const EVERY = 6 * 60 * 60 * 1000;
-const read = () => {
+function setting(key: string, fallback: boolean) {
+  let value = fallback;
   try {
-    return localStorage.getItem(KEY) !== 'off';
-  } catch {
-    return true;
-  }
-};
-export const autoUpdate = signal(read());
-export function setAutoUpdate(on: boolean) {
-  autoUpdate.value = on;
-  try {
-    localStorage.setItem(KEY, on ? 'on' : 'off');
+    value = (localStorage.getItem(key) ?? (fallback ? 'on' : 'off')) === 'on';
   } catch {
     /* storage unavailable */
   }
+  const on = signal(value);
+  const set = (next: boolean) => {
+    on.value = next;
+    try {
+      localStorage.setItem(key, next ? 'on' : 'off');
+    } catch {
+      /* storage unavailable */
+    }
+  };
+  return [on, set] as const;
+}
+
+const [autoUpdate, storeAuto] = setting('pixlet.autoUpdate', true);
+const [betaUpdates, storeBeta] = setting('pixlet.betaUpdates', false);
+export { autoUpdate, betaUpdates };
+
+export function setAutoUpdate(on: boolean) {
+  storeAuto(on);
   if (on) void checkForUpdate();
 }
 
+/** What was found under the other choice no longer counts, even if it is downloaded already. */
+export function setBetaUpdates(on: boolean) {
+  storeBeta(on);
+  if (updateState.peek().status === 'installing') return;
+  if (busy) {
+    // The running check starts over once it is done, unless the choice is changed back.
+    updateState.value = { status: 'checking' };
+    return;
+  }
+  updateState.value = { status: 'idle' };
+  if (autoUpdate.peek()) void checkForUpdate();
+}
+
+let busy = false;
 export async function checkForUpdate() {
-  if (!canUpdate || ['checking', 'downloading', 'ready', 'installing'].includes(updateState.peek().status)) return;
-  updateState.value = { status: 'checking' };
+  if (!canUpdate || busy || ['ready', 'installing'].includes(updateState.peek().status)) return;
+  busy = true;
+  const beta = betaUpdates.peek();
+  const show = (s: UpdateState) => {
+    if (betaUpdates.peek() === beta) updateState.value = s;
+  };
+  show({ status: 'checking' });
   let version: string | undefined;
+  let downloading = false;
   try {
-    const found = await invoke<{ version: string; kind: 'installed' | 'portable' | 'pip' } | null>('update_check');
-    if (!found) updateState.value = { status: 'latest' };
-    else if (found.kind === 'pip') updateState.value = { status: 'pip', version: found.version };
-    else {
+    const found = await invoke<{ version: string; kind: 'installed' | 'portable' | 'pip' } | null>('update_check', { beta });
+    if (!found) show({ status: 'latest' });
+    else if (found.kind === 'pip') show({ status: 'pip', version: found.version });
+    else if (betaUpdates.peek() === beta) {
       const next = (version = found.version);
-      updateState.value = { status: 'downloading', version: next, ratio: 0 };
+      downloading = true;
+      show({ status: 'downloading', version: next, ratio: 0 });
       const onProgress = new Channel<number>((ratio) => {
-        if (updateState.peek().status === 'downloading') updateState.value = { status: 'downloading', version: next, ratio };
+        if (downloading) show({ status: 'downloading', version: next, ratio });
       });
       await invoke('update_download', { onProgress });
-      updateState.value = { status: 'ready', version: next };
+      downloading = false;
+      show({ status: 'ready', version: next });
     }
   } catch (e) {
+    downloading = false;
     console.warn('update', e);
-    updateState.value = { status: 'failed', error: String(e), version };
+    show({ status: 'failed', error: String(e), version });
   }
+  busy = false;
+  if (betaUpdates.peek() !== beta) void checkForUpdate();
 }
 
 /** Closes Pixlet, puts the new version in place and opens it again. */

@@ -15,7 +15,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{ipc::Channel, AppHandle, State};
 
-const LATEST: &str = "https://api.github.com/repos/sjchuang/pixlet/releases/latest";
+const RELEASES: &str = "https://api.github.com/repos/sjchuang/pixlet/releases?per_page=100";
 
 #[derive(Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -29,6 +29,7 @@ pub enum Kind {
 #[derive(Deserialize)]
 struct Release {
     tag_name: String,
+    prerelease: bool,
     assets: Vec<Asset>,
 }
 #[derive(Clone, Deserialize)]
@@ -75,14 +76,22 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-fn find() -> Res<Option<(Asset, Update)>> {
-    // The override lets the smoke test offer a release of its own.
-    let url = std::env::var("PIXLET_RELEASE_URL").unwrap_or_else(|_| LATEST.into());
-    let release: Release = serde_json::from_reader(agent().get(&url).call()?.into_body().into_reader())?;
-    let version = Version::parse(release.tag_name.trim_start_matches('v'))?;
-    if version <= Version::parse(env!("CARGO_PKG_VERSION"))? {
-        return Ok(None);
-    }
+/// Stable versions are x.y.0; every other patch number is a beta.
+fn is_beta(version: &Version, release: &Release) -> bool {
+    version.patch != 0 || !version.pre.is_empty() || release.prerelease
+}
+
+fn find(beta: bool) -> Res<Option<(Asset, Update)>> {
+    // The override lets the smoke test offer releases of its own.
+    let url = std::env::var("PIXLET_RELEASE_URL").unwrap_or_else(|_| RELEASES.into());
+    let releases: Vec<Release> = serde_json::from_reader(agent().get(&url).call()?.into_body().into_reader())?;
+    let current = Version::parse(env!("CARGO_PKG_VERSION"))?;
+    let newest = releases
+        .into_iter()
+        .filter_map(|r| Some((Version::parse(r.tag_name.trim_start_matches('v')).ok()?, r)))
+        .filter(|(v, r)| *v > current && (beta || !is_beta(v, r)))
+        .max_by(|(a, _), (b, _)| a.cmp(b));
+    let Some((version, release)) = newest else { return Ok(None) };
     let kind = kind(&std::env::current_exe()?);
     let suffix = if kind == Kind::Installed { "-setup.exe" } else { "-portable.exe" };
     let asset = release.assets.into_iter().find(|a| a.name.ends_with(suffix)).ok_or("the release has no Windows program")?;
@@ -155,8 +164,8 @@ pub fn clean_up() {
 }
 
 #[tauri::command(async)]
-pub fn update_check(updater: State<Updater>) -> Result<Option<Update>, String> {
-    let found = find().map_err(|e| e.to_string())?;
+pub fn update_check(updater: State<Updater>, beta: bool) -> Result<Option<Update>, String> {
+    let found = find(beta).map_err(|e| e.to_string())?;
     let (asset, update) = found.unzip();
     *updater.found.lock().unwrap() = asset;
     Ok(update)

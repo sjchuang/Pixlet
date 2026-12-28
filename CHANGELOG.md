@@ -1,8 +1,12 @@
 # Changelog
 
-This project follows [Semantic Versioning](https://semver.org).
+Stable versions are x.y.0. Any other last number is a beta on the way to the next stable version.
 
 ## [Unreleased]
+
+## [0.1.1] - 2026-12-28
+
+The first beta.
 
 **Photo editor**
 
@@ -16,6 +20,10 @@ This project follows [Semantic Versioning](https://semver.org).
 - New videos are called "New Project", then "New Project (1)" and so on, instead of taking the first file's name
 - Animated GIFs are moving clips you can trim, split and change speed; a project started from a GIF takes its size and exports with its timing
 - GIF export no longer needs FFmpeg, and the backdrop can be transparent
+
+**Updates**
+
+- **Settings** on the home screen has a **Beta Updates** switch: turn it on to be offered betas, leave it off to only get stable versions
 
 ## [0.1.0] - 2026-12-24
 

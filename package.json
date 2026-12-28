@@ -1,6 +1,6 @@
 {
   "name": "pixlet",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A lightweight, open-source editor for photos and videos.",
   "license": "GPL-3.0-or-later",
   "private": true,

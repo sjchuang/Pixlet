@@ -32,7 +32,9 @@ pixlet
 
 On 64-bit Windows this opens the desktop program. On macOS and Linux it opens in your browser, still running on your own computer. If your Linux does not let pip install programs, use `pipx install pixlet`.
 
-Pixlet looks for new versions by itself and downloads them in the background. When one is ready, a **Restart to update** button appears; your open work is saved and comes back as a draft. The version line on the home screen turns this off. Copies installed with pip are updated with `pip install -U pixlet`.
+Pixlet looks for new versions by itself and downloads them in the background. When one is ready, a **Restart to update** button appears; your open work is saved and comes back as a draft. **Settings** on the home screen turns this off. Copies installed with pip are updated with `pip install -U pixlet`.
+
+**Betas** bring new features early. Stable versions end in `.0`, such as 0.2.0; any other last number, such as 0.1.1, is a beta. Turn on **Beta Updates** in Settings to be offered them, or run `pip install -U --pre pixlet`. While it is off, Pixlet only offers stable versions. Version 0.1.0 does not have this setting yet, so download the first beta from Releases.
 
 **Download** the portable program, the installer or the web build from [Releases](https://github.com/sjchuang/pixlet/releases). The programs are not code-signed yet, so Windows may show a SmartScreen warning the first time: choose **More info**, then **Run anyway**.
 

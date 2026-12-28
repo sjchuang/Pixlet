@@ -42,4 +42,4 @@ A `.pixlet` file is `PIXLET01`, a 4-byte header length, a JSON header, then the 
 
 ## Updates
 
-The desktop program asks GitHub for the latest release (`src-tauri/src/update.rs`), downloads the matching file and checks it against the SHA-256 digest GitHub lists. The installed program then runs the new installer; the portable one renames itself aside and moves the new file into place. The page (`lib/update.ts`) only starts each step and shows how it goes.
+The desktop program asks GitHub for the releases (`src-tauri/src/update.rs`) and picks the newest: only x.y.0 versions, or betas too when Beta Updates is on. It downloads the matching file and checks it against the SHA-256 digest GitHub lists. The installed program then runs the new installer; the portable one renames itself aside and moves the new file into place. The page (`lib/update.ts`) only starts each step and shows how it goes.

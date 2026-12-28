@@ -1,5 +1,5 @@
-// Checks that a running copy of Pixlet updates itself and opens again.
-// Usage: node scripts/update-windows.mjs <path to pixlet.exe> <file to offer as the new release> <screenshot>
+// Checks that a running copy of Pixlet offers betas only when asked to, updates itself and opens again.
+// Usage: node scripts/update-windows.mjs <path to pixlet.exe> <file to offer as the new releases> <screenshot>
 import { chromium } from '@playwright/test';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -27,11 +27,17 @@ const file = readFileSync(offer);
 const server = createServer((req, res) => {
   if (req.url === '/file') return res.end(file);
   const url = `http://127.0.0.1:${server.address().port}/file`;
-  res.end(JSON.stringify({ tag_name: 'v99.0.0', assets: [{ name: basename(offer), browser_download_url: url, digest: `sha256:${sha256(offer)}`, size: file.length }] }));
+  const assets = [{ name: basename(offer), browser_download_url: url, digest: `sha256:${sha256(offer)}`, size: file.length }];
+  res.end(JSON.stringify([
+    { tag_name: 'v99.0.2', prerelease: true, assets },
+    { tag_name: 'v99.0.10', prerelease: true, assets },
+    { tag_name: 'v99.0.0', prerelease: false, assets },
+    { tag_name: 'v98.0.0', prerelease: false, assets },
+  ]));
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 
-const app = spawn(exe, { env: { ...process.env, PIXLET_RELEASE_URL: `http://127.0.0.1:${server.address().port}/latest` }, stdio: 'inherit' });
+const app = spawn(exe, { env: { ...process.env, PIXLET_RELEASE_URL: `http://127.0.0.1:${server.address().port}/releases` }, stdio: 'inherit' });
 let gone = false;
 app.on('exit', () => (gone = true));
 const connect = async () => {
@@ -41,13 +47,18 @@ const connect = async () => {
 };
 try {
   const { browser, page } = await until('the window opens', connect);
-  const button = page.getByTestId('restart-update');
-  await button.waitFor({ timeout: 60_000 }).catch(async (e) => {
+  const offered = (version) => page.getByRole('banner').getByTestId('restart-update').filter({ hasText: version }).waitFor({ timeout: 60_000 }).catch(async (e) => {
     console.log('update status:', await page.getByTestId('update-status').innerText());
     throw e;
   });
+  await offered(/v99\.0\.0$/);
+  console.log('ok   downloads the stable update and offers a restart');
+  await page.getByTestId('open-settings').click();
+  await page.getByRole('dialog').getByText('Beta Updates').click();
+  const button = page.getByRole('dialog').getByTestId('restart-update').filter({ hasText: 'v99.0.10 Beta' });
+  await button.waitFor({ timeout: 60_000 });
   await page.screenshot({ path: shot });
-  console.log('ok   downloads the update and offers a restart');
+  console.log('ok   offers the newest beta once Beta Updates is on');
   await button.click().catch(() => {}); // The window may close before the click is answered.
   await until('the old program closes', () => gone);
   await browser.close().catch(() => {});
