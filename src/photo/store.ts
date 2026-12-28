@@ -24,6 +24,9 @@ export const look = signal({ stroke: '#ef4444' as string | null, fill: null as s
 export const selected = computed<Layer | null>(() => history.value?.layers.find((l) => l.id === selectedId.value) ?? null);
 /** Bumped to ask the stage to fit the picture in view. */
 export const fitRequest = signal(0);
+/** Where animated pictures are, in seconds, and whether they run. */
+export const clock = signal(0);
+export const playing = signal(true);
 
 export function edit(fn: (d: PhotoDoc) => PhotoDoc, key?: string) {
   const d = history.peek();
@@ -40,6 +43,8 @@ export function openDoc(doc: PhotoDoc, name: string, draft = uid()) {
   title.value = name;
   selectedId.value = null;
   tool.value = 'select';
+  clock.value = 0;
+  playing.value = true;
   // First edit scales default stroke and strength to the picture.
   const side = Math.min(doc.width, doc.height);
   look.value = { ...look.peek(), width: Math.max(2, Math.round(side / 120)), strength: Math.max(4, Math.round(side / 45)) };
@@ -69,7 +74,8 @@ export async function addPictures(files: { blob: Blob; name: string }[], asNew =
   return errors;
 }
 
-export type PhotoType = 'image/png' | 'image/jpeg' | 'image/webp' | typeof PGM_TYPE;
+/** Formats that hold one picture. GIF is written by `animation.ts`. */
+export type StillType = 'image/png' | 'image/jpeg' | 'image/webp' | typeof PGM_TYPE;
 
 /** Reads the canvas a band at a time, so a large picture is never held in memory twice. */
 function canvasToPgm(c: HTMLCanvasElement): Blob {
@@ -79,7 +85,7 @@ function canvasToPgm(c: HTMLCanvasElement): Blob {
   return packPgm(c.width, c.height, rows);
 }
 
-export async function exportPhoto(type: PhotoType, quality: number, scale: number): Promise<Blob> {
+export async function exportPhoto(type: StillType, quality: number, scale: number): Promise<Blob> {
   const c = makeCanvas(1, 1);
   renderPhoto(c, history.peek()!, scale, { background: type === 'image/jpeg' || type === PGM_TYPE ? '#ffffff' : null });
   if (type === PGM_TYPE) return canvasToPgm(c);
@@ -87,6 +93,9 @@ export async function exportPhoto(type: PhotoType, quality: number, scale: numbe
   if (blob.type !== type) throw new Error(t('這個瀏覽器不支援此格式。', 'This browser does not support that format.'));
   return blob;
 }
+
+/** Merging would freeze an animated picture on one frame. */
+export const isMoving = (l?: Layer) => l?.type === 'image' && !!getAsset(l.assetId)?.gif;
 
 /** Bakes a layer and the one beneath it into a single picture layer. A flip is worked into everything beneath it instead. */
 export async function mergeDown(id: string) {
@@ -98,7 +107,7 @@ export async function mergeDown(id: string) {
     selectedId.value = null;
     return;
   }
-  if (d.layers[i - 1].type === 'flip') return;
+  if (d.layers[i - 1].type === 'flip' || isMoving(d.layers[i]) || isMoving(d.layers[i - 1])) return;
   const c = makeCanvas(1, 1);
   renderPhoto(c, { ...d, background: null, layers: [{ ...d.layers[i - 1], visible: true }, { ...d.layers[i], visible: true }] }, 1);
   const asset = await importImage(await canvasToBlob(c, 'image/png'), d.layers[i - 1].name);

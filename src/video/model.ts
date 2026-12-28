@@ -79,6 +79,7 @@ export interface Track {
 export interface VideoProject {
   width: number;
   height: number;
+  /** A colour, or 'transparent', which only GIF and screenshots can keep; elsewhere it is black. */
   background: string;
   /** Top row first; upper rows cover lower ones. */
   tracks: Track[];

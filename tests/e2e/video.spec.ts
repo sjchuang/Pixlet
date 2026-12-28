@@ -1,6 +1,7 @@
 import { type Page, expect, test } from '@playwright/test';
 import { ALL_FORMATS, BufferSource, Input } from 'mediabunny';
 import { readFile } from 'node:fs/promises';
+import { parseGif } from '../../src/lib/gif';
 import { at, choose, drag, near, open, pixel, setSlider } from './helpers';
 
 let errors: string[];
@@ -317,7 +318,9 @@ test('exports an animated GIF', async ({ page }) => {
   await expect(clips(page)).toHaveCount(1);
   const bytes = await exportAs(page, 'gif', '240', '8');
   expect(bytes.toString('latin1', 0, 6)).toBe('GIF89a');
-  expect(bytes.readUInt16LE(6)).toBe(426);
+  // GIF sides need not be even, so the proportions stay true.
+  expect([bytes.readUInt16LE(6), bytes.readUInt16LE(8)]).toEqual([427, 240]);
+  expect(parseGif(new Uint8Array(bytes)).duration).toBeCloseTo(3, 1);
 });
 
 test('converts formats the browser cannot read', async ({ page }) => {

@@ -1,6 +1,7 @@
 import { ALL_FORMATS, AudioBufferSink, BlobSource, CanvasSink, Input, type InputAudioTrack, type InputVideoTrack, canDecodeVideo } from 'mediabunny';
-import { makeCanvas, uid } from '../lib/util';
-import { type Asset, PEAKS_PER_SECOND, getAsset, putAsset, setAssetView } from './assets';
+import { ctx2d, makeCanvas, uid } from '../lib/util';
+import { type GifFrames, frameIndexAt } from '../lib/gif';
+import { type Asset, PEAKS_PER_SECOND, frameCanvas, getAsset, gifFacts, putAsset, readAnimation, setAssetView } from './assets';
 import { runFFmpeg } from './ffmpeg';
 
 export interface OpenMedia {
@@ -85,6 +86,22 @@ export async function importMedia(file: Blob, name: string, onConvert?: (ratio: 
   return asset;
 }
 
+/** Imports an animated GIF as a clip without sound. Returns null when the file is not one. */
+export async function importGif(blob: Blob, name: string): Promise<Asset | null> {
+  const frames = await readAnimation(blob);
+  if (!frames) return null;
+  const asset: Asset = { id: uid(), name, kind: 'video', blob, hasAudio: false, ...gifFacts(frames) };
+  putAsset(asset);
+  void buildViews(asset.id);
+  return asset;
+}
+
+/** Each caller gets its own place in the animation. */
+export async function openGif(assetId: string): Promise<GifFrames | null> {
+  const asset = getAsset(assetId);
+  return asset?.gif ? readAnimation(asset.blob) : null;
+}
+
 /** Best effort: a readable container still tells its length even if its codec cannot be decoded. */
 async function probeDuration(blob: Blob): Promise<number | undefined> {
   try {
@@ -113,12 +130,23 @@ export async function buildViews(assetId: string) {
 
 async function buildStrip(assetId: string, onProgress: (ratio: number) => void) {
   const asset = getAsset(assetId)!;
-  const { video } = await openMedia(assetId);
-  if (!video) return;
   const count = Math.min(60, Math.max(1, Math.ceil(asset.duration)));
   const interval = asset.duration / count;
   const h = 96;
-  const sink = new CanvasSink(video, { height: h, width: Math.max(8, Math.round((asset.width / asset.height) * h)), fit: 'fill' });
+  const w = Math.max(8, Math.round((asset.width / asset.height) * h));
+  const gif = await openGif(assetId);
+  if (gif) {
+    const frames = Array.from({ length: count }, (_, i) => {
+      const c = makeCanvas(w, h);
+      ctx2d(c).drawImage(frameCanvas(gif, frameIndexAt(gif.gif, (i + 0.5) * interval)), 0, 0, w, h);
+      return c;
+    });
+    setAssetView(assetId, { thumb: frames[0].toDataURL('image/webp', 0.8), strip: { interval, frames } });
+    return;
+  }
+  const { video } = await openMedia(assetId);
+  if (!video) return;
+  const sink = new CanvasSink(video, { height: h, width: w, fit: 'fill' });
   const first = await video.getFirstTimestamp();
   const times = Array.from({ length: count }, (_, i) => Math.max(first, (i + 0.5) * interval));
   const frames: HTMLCanvasElement[] = [];
@@ -133,6 +161,7 @@ async function buildStrip(assetId: string, onProgress: (ratio: number) => void) 
 
 async function buildPeaks(assetId: string, onProgress: (ratio: number) => void) {
   const asset = getAsset(assetId)!;
+  if (!asset.hasAudio) return;
   const { audio } = await openMedia(assetId);
   if (!audio) return;
   const peaks = new Uint8Array(Math.ceil(asset.duration * PEAKS_PER_SECOND) + 1);
@@ -163,7 +192,8 @@ interface Frame {
 
 /**
  * Reads a video's frames in time order. `frameAt` pulls forward through one decoder, so playback
- * and export decode each frame once; jumping backwards or far ahead restarts it.
+ * and export decode each frame once; jumping backwards or far ahead restarts it. Animated GIFs
+ * go through their own reader.
  */
 export class FrameReader {
   current: Frame['canvas'] | null = null;
@@ -174,13 +204,17 @@ export class FrameReader {
   private lock: Promise<unknown> = Promise.resolve();
   private closed = false;
   private sink: Promise<{ sink: CanvasSink; first: number } | null>;
+  private gif: Promise<GifFrames | null>;
 
   constructor(assetId: string, private maxSide: number) {
+    this.gif = openGif(assetId);
+    this.gif.catch(() => {});
     this.sink = this.createSink(assetId);
     this.sink.catch(() => {});
   }
 
   private async createSink(assetId: string) {
+    if (getAsset(assetId)?.gif) return null;
     const { video } = await openMedia(assetId);
     if (!video) return null;
     const w = await video.getDisplayWidth();
@@ -201,6 +235,13 @@ export class FrameReader {
   }
 
   private async advance(time: number) {
+    const gif = await this.gif;
+    if (gif && !this.closed) {
+      const index = frameIndexAt(gif.gif, time);
+      if (index !== this.currentTs) this.current = frameCanvas(gif, index);
+      this.currentTs = index;
+      return this.current;
+    }
     const s = await this.sink;
     if (!s || this.closed) return null;
     const t = Math.max(s.first, time);

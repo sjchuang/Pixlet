@@ -1,27 +1,29 @@
 import { useSignal } from '@preact/signals';
 import {
   ArrowUpRight, Circle, Copy, Crop, Droplets, FlipHorizontal2, FlipVertical2, Grid3x3, ImagePlus, LayoutGrid, Maximize, Minus,
-  MousePointer2, Pen, Plus, RotateCcw, RotateCw, Scaling, Send, Square, Type, type LucideIcon,
+  MousePointer2, Pause, Pen, Play, Plus, RotateCcw, RotateCw, Scaling, Send, Square, Type, type LucideIcon,
 } from 'lucide-preact';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useLayoutEffect } from 'preact/hooks';
 import { screen } from '../app-state';
 import { getAsset } from '../engine/assets';
 import { NEUTRAL } from '../engine/color';
 import { t } from '../lib/i18n';
 import { IMAGE_ACCEPT, chooseSaveTarget, isPgmName, isPicture, pickFiles } from '../lib/files';
 import type { Box } from '../lib/geometry';
+import { GIF_TYPE, frameIndexAt } from '../lib/gif';
 import { PGM_TYPE } from '../lib/pgm';
-import { clamp, formatBytes, isTyping, stripExt } from '../lib/util';
+import { clamp, formatBytes, formatTime, isTyping, stripExt } from '../lib/util';
 import { Button, Check, ColorField, Modal, NumberField, Section, Select, Slider, explain, notify } from '../ui/kit';
 import { AdjustPanel, TextPanel, sampleOfAsset } from '../ui/panels';
 import { TopBar, saveProjectFile } from '../ui/TopBar';
 import { addToVideo } from '../video/bridge';
+import { animation, exportAnimation, showAt } from './animation';
 import { LayersPanel } from './LayersPanel';
 import { StitchDialog } from './StitchDialog';
 import { Stage, setCrop, startCrop } from './Stage';
 import { BLEND_MODES, type Blend, type Layer } from './model';
 import { cropDoc, duplicateLayer, flipAll, patchLayer, removeLayer, resizeCanvas, resizeDoc, rotateDoc90, shownLayers, storedBox, straightenDoc, toggleFlip, withTextStyle } from './ops';
-import { type PhotoType, type Tool, addPictures, edit, editingText, exportPhoto, fitRequest, history, look, patchSelected, selected, selectedId, title, tool } from './store';
+import { type StillType, type Tool, addPictures, clock, edit, editingText, exportPhoto, fitRequest, history, look, patchSelected, playing, selected, selectedId, title, tool } from './store';
 import { cropState, view } from './view';
 
 const TOOLS: { id: Tool; icon: LucideIcon; zh: string; en: string; key: string; gap?: boolean }[] = [
@@ -123,7 +125,7 @@ export function PhotoEditor() {
       </nav>
       <main class="workspace">
         {doc ? <Stage /> : <EmptyPhoto onStitch={() => (dialog.value = 'stitch')} />}
-        {doc && <ZoomBar />}
+        {doc && <div class="stagebars">{animation.value && <PlayBar />}<ZoomBar /></div>}
       </main>
       <aside class="side">
         {doc && (
@@ -157,6 +159,35 @@ function EmptyPhoto({ onStitch }: { onStitch: () => void }) {
         <span>{t('也可以拖放到這裡，或直接貼上', 'or drop it here, or paste')}</span>
       </button>
       <Button icon={LayoutGrid} variant="ghost" onClick={onStitch}>{t('拼接多張圖片', 'Stitch several pictures')}</Button>
+    </div>
+  );
+}
+
+/** Plays animated pictures. Edits always apply to every frame, whichever one is showing. */
+function PlayBar() {
+  const { ids, starts, duration } = animation.value!;
+  const key = ids.join();
+  // A picture just added, or brought back by undo, joins at the current moment.
+  useLayoutEffect(() => showAt(clock.peek() % duration), [key]);
+  useEffect(() => {
+    if (!playing.value) return;
+    let last = performance.now();
+    let id = requestAnimationFrame(function tick(now) {
+      // After a pause in drawing, such as a hidden window, go on from the same frame.
+      showAt((clock.peek() + clamp(now - last, 0, 250) / 1000) % duration);
+      last = now;
+      id = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [playing.value, key]);
+  const at = frameIndexAt({ starts }, clock.value);
+  const label = playing.value ? t('暫停', 'Pause') : t('播放', 'Play');
+  return (
+    <div class="zoombar playbar" data-testid="playbar">
+      <Button small icon={playing.value ? Pause : Play} variant="ghost" title={label} onClick={() => (playing.value = !playing.peek())} testId="gif-play" />
+      <input type="range" min={0} max={starts.length - 1} step={1} value={at} aria-label={t('影格', 'Frame')} data-testid="gif-frame"
+        onInput={(e) => { playing.value = false; showAt(starts[Number((e.target as HTMLInputElement).value)]); }} />
+      <span title={formatTime(duration)} data-testid="gif-count">{at + 1} / {starts.length}</span>
     </div>
   );
 }
@@ -348,9 +379,12 @@ function ResizeDialog({ onClose }: { onClose: () => void }) {
 
 function ExportDialog({ onClose }: { onClose: () => void }) {
   const d = history.value!;
-  // A picture that came as PGM goes back to PGM unless told otherwise.
+  // A picture that came as PGM or GIF goes back to it unless told otherwise.
   const main = d.layers.find((l) => l.type === 'image');
-  const type = useSignal<PhotoType>(isPgmName(main?.type === 'image' ? getAsset(main.assetId)?.name ?? '' : '') ? PGM_TYPE : 'image/jpeg');
+  const name = main?.type === 'image' ? getAsset(main.assetId)?.name ?? '' : '';
+  const moving = !!animation.value;
+  const type = useSignal<StillType | typeof GIF_TYPE>(isPgmName(name) ? PGM_TYPE : moving || /\.gif$/i.test(name) ? GIF_TYPE : 'image/jpeg');
+  const progress = useSignal(0);
   const quality = useSignal(92);
   const scale = useSignal(100);
   const working = useSignal(false);
@@ -367,12 +401,14 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
     } catch (e) {
       notify(t('匯出失敗：', 'Export failed: ') + explain(e), 'error');
     } finally {
+      progress.value = 0;
       working.value = false;
     }
   };
-  const make = (as: PhotoType = type.peek()) => exportPhoto(as, quality.peek() / 100, scale.peek() / 100);
+  const make = (as = type.peek()) =>
+    (as === GIF_TYPE ? exportAnimation(d, scale.peek() / 100, (r) => (progress.value = r)) : exportPhoto(as, quality.peek() / 100, scale.peek() / 100));
   const save = () => run(async () => {
-    const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', [PGM_TYPE]: 'pgm' }[type.peek()];
+    const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', [PGM_TYPE]: 'pgm', [GIF_TYPE]: 'gif' }[type.peek()];
     const target = await chooseSaveTarget(title.peek() || 'pixlet', ext, type.peek());
     if (!target) return null;
     const blob = await make();
@@ -384,7 +420,7 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
     return t('已複製到剪貼簿', 'Copied to the clipboard');
   });
   const toVideo = () => run(async () => {
-    await addToVideo(await make('image/png'), `${stripExt(title.peek() || 'pixlet')}.png`);
+    await addToVideo(await make(moving ? GIF_TYPE : 'image/png'), `${stripExt(title.peek() || 'pixlet')}.${moving ? 'gif' : 'png'}`);
     screen.value = 'video';
     return t('已加入影片素材', 'Added to the video media');
   });
@@ -393,16 +429,18 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
       <>
         <Button icon={Send} variant="ghost" onClick={toVideo} disabled={working.value}>{t('用於影片', 'Use in video')}</Button>
         <Button icon={Copy} variant="ghost" onClick={copy} disabled={working.value}>{t('複製', 'Copy')}</Button>
-        <Button variant="primary" onClick={save} disabled={working.value} testId="do-export">{working.value ? t('處理中…', 'Working…') : t('儲存', 'Save')}</Button>
+        <Button variant="primary" onClick={save} disabled={working.value} testId="do-export">{working.value ? `${t('處理中…', 'Working…')}${progress.value ? ` ${Math.round(progress.value * 100)}%` : ''}` : t('儲存', 'Save')}</Button>
       </>
     }>
       <Select label={t('格式', 'Format')} value={type.value} onChange={(v) => (type.value = v)} testId="export-format" options={[
         { value: 'image/jpeg', label: t('JPG（適合照片）', 'JPG (photos)') }, { value: 'image/png', label: t('PNG（無損、可透明）', 'PNG (lossless, transparency)') }, { value: 'image/webp', label: t('WebP（檔案較小）', 'WebP (smaller files)') },
+        { value: GIF_TYPE, label: moving ? t('GIF 動圖（保留所有影格）', 'Animated GIF (every frame)') : t('GIF（最多 256 色）', 'GIF (up to 256 colours)') },
         { value: PGM_TYPE, label: t('PGM（無損灰階、地圖）', 'PGM (lossless greyscale, maps)') },
       ]} />
       {(type.value === 'image/jpeg' || type.value === 'image/webp') && <Slider label={t('品質', 'Quality')} value={quality.value} min={10} max={100} reset={92} onInput={(v) => (quality.value = v)} />}
       <Slider label={t('尺寸', 'Size')} value={scale.value} min={5} max={max} reset={100} unit="%" onInput={(v) => (scale.value = v)} />
       <p class="hint">{Math.round((d.width * scale.value) / 100)} × {Math.round((d.height * scale.value) / 100)} {t('像素', 'pixels')}</p>
+      {moving && type.value !== GIF_TYPE && <p class="hint">{t('這個格式只會存下目前顯示的這一格。', 'This format saves only the frame on screen.')}</p>}
     </Modal>
   );
 }

@@ -33,6 +33,7 @@ export function renderFrame(ctx: CanvasRenderingContext2D, project: VideoProject
   const { width: W, height: H } = ctx.canvas;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
+  ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = project.background;
   ctx.fillRect(0, 0, W, H);
   for (const item of visibleAt(project, t)) drawItem(ctx, item, W, H, frameOf);

@@ -97,7 +97,7 @@ class Player {
     const h = Math.round(p.height * k);
     if (c.width !== w) c.width = w;
     if (c.height !== h) c.height = h;
-    renderFrame(ctx2d(c, { alpha: false }), p, t, this.lookup);
+    renderFrame(ctx2d(c), p, t, this.lookup);
   }
 
   /** While paused: decodes the exact frame, then draws. Fast scrubbing only shows the latest request. */

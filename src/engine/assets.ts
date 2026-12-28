@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals';
+import { type Gif, GifFrames, hasHoles, isGif, parseGif, frameIndexAt } from '../lib/gif';
 import { decodePgm, isPgm, readPgmHeader } from '../lib/pgm';
 import { ctx2d, makeCanvas, uid } from '../lib/util';
 
@@ -10,9 +11,11 @@ export interface Asset {
   blob: Blob;
   width: number;
   height: number;
-  /** Seconds; 0 for images. */
+  /** Seconds; 0 for images, except animated GIFs. */
   duration: number;
   hasAudio: boolean;
+  /** Only for animated GIFs. `loop` is as stored: 0 repeats forever, null plays once. */
+  gif?: { loop: number | null; transparent: boolean };
 }
 export type AssetMeta = Omit<Asset, 'blob'>;
 
@@ -28,7 +31,7 @@ export interface AssetView {
 export const PEAKS_PER_SECOND = 50;
 
 const registry = new Map<string, Asset>();
-const bitmaps = new Map<string, ImageBitmap>();
+const bitmaps = new Map<string, ImageBitmap | HTMLCanvasElement>();
 const mips = new Map<string, HTMLCanvasElement[]>();
 export const assetViews = signal<Record<string, AssetView>>({});
 
@@ -64,6 +67,46 @@ async function decodeImage(blob: Blob): Promise<ImageBitmap> {
   }
 }
 
+/** The frames of an animated GIF, or null for a still one or anything else. */
+export async function readAnimation(blob: Blob): Promise<GifFrames | null> {
+  if (!isGif(new Uint8Array(await blob.slice(0, 6).arrayBuffer()))) return null;
+  let gif: Gif;
+  try {
+    gif = parseGif(new Uint8Array(await blob.arrayBuffer()));
+  } catch {
+    // Leave it to the browser, which may know better.
+    return null;
+  }
+  if (gif.frames.length < 2) return null;
+  if (Math.max(gif.width, gif.height) > MAX_IMAGE_SIDE) throw new Error('image-too-large');
+  return new GifFrames(gif);
+}
+export const gifFacts = (f: GifFrames) => ({ width: f.gif.width, height: f.gif.height, duration: f.gif.duration, gif: { loop: f.gif.loop, transparent: hasHoles(f) } });
+
+export function frameCanvas(frames: GifFrames, index: number): HTMLCanvasElement {
+  const { width, height } = frames.gif;
+  const c = makeCanvas(width, height);
+  ctx2d(c).putImageData(new ImageData(frames.frame(index), width, height), 0, 0);
+  return c;
+}
+
+/** Animated pictures in the photo editor. `bitmaps` holds the frame each one shows now. */
+const animations = new Map<string, { frames: GifFrames; index: number }>();
+export const getGif = (id: string): Gif | undefined => animations.get(id)?.frames.gif;
+
+/** Moves an animated picture to a moment, repeating it as needed. Returns whether the picture changed. */
+export function showMoment(id: string, time: number): boolean {
+  const a = animations.get(id);
+  if (!a) return false;
+  const index = frameIndexAt(a.frames.gif, time % a.frames.gif.duration);
+  if (index === a.index) return false;
+  a.index = index;
+  // A new canvas each time, because later steps tell pictures apart by object.
+  bitmaps.set(id, frameCanvas(a.frames, index));
+  mips.delete(id);
+  return true;
+}
+
 async function decodePgmImage(blob: Blob): Promise<ImageBitmap> {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   let picture: ImageData;
@@ -79,12 +122,22 @@ async function decodePgmImage(blob: Blob): Promise<ImageBitmap> {
 }
 
 export async function registerImage(asset: Asset): Promise<Asset> {
-  const bmp = await decodeImage(asset.blob);
-  if (bmp.width > MAX_IMAGE_SIDE || bmp.height > MAX_IMAGE_SIDE) {
-    bmp.close();
-    throw new Error('image-too-large');
+  const frames = await readAnimation(asset.blob);
+  let bmp: ImageBitmap | HTMLCanvasElement;
+  let full: Asset;
+  if (frames) {
+    bmp = frameCanvas(frames, 0);
+    animations.set(asset.id, { frames, index: 0 });
+    full = { ...asset, ...gifFacts(frames) };
+  } else {
+    bmp = await decodeImage(asset.blob);
+    if (bmp.width > MAX_IMAGE_SIDE || bmp.height > MAX_IMAGE_SIDE) {
+      bmp.close();
+      throw new Error('image-too-large');
+    }
+    full = { ...asset, width: bmp.width, height: bmp.height };
   }
-  const full = { ...asset, width: bmp.width, height: bmp.height };
+  mips.delete(asset.id);
   bitmaps.set(asset.id, bmp);
   registry.set(asset.id, full);
   const k = Math.min(1, 240 / Math.max(bmp.width, bmp.height));

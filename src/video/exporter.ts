@@ -1,12 +1,13 @@
 import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, Quality, StreamTarget, WebMOutputFormat, canEncodeAudio, canEncodeVideo } from 'mediabunny';
-import { getBitmap } from '../engine/assets';
+import { getAsset, getBitmap } from '../engine/assets';
 import { runFFmpeg } from '../engine/ffmpeg';
-import { FrameReader } from '../engine/media';
+import { FrameReader, openGif } from '../engine/media';
 import type { SaveTarget } from '../lib/files';
+import { GifWriter, gifSchedule } from '../lib/gif';
 import { ctx2d, makeCanvas } from '../lib/util';
 import { renderFrame } from './compositor';
 import { Mixer, SAMPLE_RATE, audibleClips, toAudioBuffer } from './mixer';
-import type { VideoProject } from './model';
+import { type VideoProject, clipEnd, isVisual } from './model';
 import { projectDuration, sourceTime, visibleAt } from './ops';
 
 export type VideoFormat = 'mp4' | 'webm' | 'gif';
@@ -14,15 +15,18 @@ export interface ExportOptions {
   format: VideoFormat;
   /** The frame's short side. */
   shortSide: number;
+  /** 0 follows the timing of the project's own GIFs; only for GIF. */
   fps: number;
   quality: 'small' | 'balanced' | 'high';
 }
 export type ExportStage = 'render' | 'convert';
 
-export function outputSize(p: Pick<VideoProject, 'width' | 'height'>, shortSide: number) {
+export function outputSize(p: Pick<VideoProject, 'width' | 'height'>, shortSide: number, format: VideoFormat = 'mp4') {
   const k = shortSide / Math.min(p.width, p.height);
-  const even = (n: number) => Math.max(2, Math.round((n * k) / 2) * 2);
-  return { width: even(p.width), height: even(p.height) };
+  // Video encoders need even sides; GIF does not.
+  const step = format === 'gif' ? 1 : 2;
+  const side = (n: number) => Math.max(step, Math.round((n * k) / step) * step);
+  return { width: side(p.width), height: side(p.height) };
 }
 
 /** Resolutions to offer: the usual ones, plus the project's own size. */
@@ -42,9 +46,10 @@ const AUDIO_BITRATE = 192_000;
  * H.264 or AAC is missing, FFmpeg finishes the job from an intermediate file.
  */
 export async function exportVideo(p: VideoProject, o: ExportOptions, target: SaveTarget, onProgress: (stage: ExportStage, ratio: number) => void, signal: AbortSignal): Promise<number> {
+  if (o.format === 'gif') return exportGif(p, o, target, onProgress, signal);
   const { width, height } = outputSize(p, o.shortSide);
   const duration = projectDuration(p);
-  const sound = o.format !== 'gif' && audibleClips(p).length > 0;
+  const sound = audibleClips(p).length > 0;
   const bitrate = videoBitrate(width, height, o.fps, o.quality);
   const quality = new Quality({ bitrate });
   const audioQuality = new Quality({ bitrate: AUDIO_BITRATE });
@@ -84,20 +89,101 @@ export async function exportVideo(p: VideoProject, o: ExportOptions, target: Sav
   let blob = new Blob([(out.target as BufferTarget).buffer!], { type: avc ? 'video/mp4' : 'video/webm' });
   if (!direct) {
     onProgress('convert', 0);
-    const args = o.format === 'gif'
-      ? ['-vf', `fps=${o.fps},split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4`, '-loop', '0']
-      : [
-        ...(avc ? ['-c:v', 'copy'] : ['-c:v', 'libx264', '-preset', 'veryfast', '-b:v', String(bitrate), '-pix_fmt', 'yuv420p', '-r', String(o.fps)]),
-        ...(sound ? ['-c:a', 'aac', '-b:a', String(AUDIO_BITRATE)] : ['-an']), '-movflags', '+faststart',
-      ];
+    const args = [
+      ...(avc ? ['-c:v', 'copy'] : ['-c:v', 'libx264', '-preset', 'veryfast', '-b:v', String(bitrate), '-pix_fmt', 'yuv420p', '-r', String(o.fps)]),
+      ...(sound ? ['-c:a', 'aac', '-b:a', String(AUDIO_BITRATE)] : ['-an']), '-movflags', '+faststart',
+    ];
     blob = await runFFmpeg({
-      input: blob, args, outExt: o.format, outType: o.format === 'gif' ? 'image/gif' : 'video/mp4', duration,
+      input: blob, args, outExt: 'mp4', outType: 'video/mp4', duration,
       onProgress: (r) => onProgress('convert', r), signal,
     });
   }
   signal.throwIfAborted();
   await target.write(blob);
   return blob.size;
+}
+
+/** GIF clips on the timeline, lowest row first. */
+const gifClips = (p: VideoProject) => p.tracks.filter((t) => !t.hidden).reverse().flatMap((t) => t.clips).flatMap((c) => (c.type === 'video' && getAsset(c.assetId)?.gif ? [c] : []));
+
+/** Whether the project is a GIF being edited: GIFs, perhaps with pictures and text, but no other video and no sound. */
+export const isGifProject = (p: VideoProject) =>
+  gifClips(p).length > 0 && p.tracks.every((t) => t.clips.every((c) => c.type !== 'audio' && (c.type !== 'video' || !!getAsset(c.assetId)?.gif)));
+
+/** Every moment the picture may change, when nothing but GIFs and transitions moves. */
+async function gifChanges(p: VideoProject): Promise<number[]> {
+  const at: number[] = [];
+  for (const c of p.tracks.flatMap((t) => (t.hidden ? [] : t.clips.filter(isVisual)))) {
+    at.push(c.start, clipEnd(c));
+    // Transitions have no frames of their own. They run across the cut, so cover both sides.
+    for (const [cut, tr] of [[c.start, c.transIn], [clipEnd(c), c.transOut]] as const) {
+      if (tr) for (let s = -tr.duration; s <= tr.duration; s += 1 / 15) at.push(cut + s);
+    }
+  }
+  for (const c of gifClips(p)) {
+    const gif = (await openGif(c.assetId))!.gif;
+    for (const s of gif.starts) {
+      const t = c.start + (s - c.inPoint) / c.speed;
+      if (t > c.start && t < clipEnd(c)) at.push(t);
+    }
+  }
+  return at.filter((t) => t > 0);
+}
+
+async function exportGif(p: VideoProject, o: ExportOptions, target: SaveTarget, onProgress: (stage: ExportStage, ratio: number) => void, signal: AbortSignal): Promise<number> {
+  const { width, height } = outputSize(p, o.shortSide, 'gif');
+  const duration = projectDuration(p);
+  const changes = o.fps ? Array.from({ length: Math.ceil(duration * o.fps) }, (_, i) => i / o.fps) : await gifChanges(p);
+  const frames = gifSchedule(changes, duration);
+  const ctx = ctx2d(makeCanvas(width, height), { willReadFrequently: true });
+  const source = gifClips(p)[0];
+  const writer = new GifWriter(width, height, source ? getAsset(source.assetId)!.gif!.loop : 0);
+  const painter = new Painter(p, ctx);
+  try {
+    for (const [i, f] of frames.entries()) {
+      signal.throwIfAborted();
+      await painter.draw(f.at);
+      writer.add(ctx.getImageData(0, 0, width, height).data, f.delay);
+      onProgress('render', i / frames.length);
+      await new Promise((r) => setTimeout(r));
+    }
+  } finally {
+    painter.close();
+  }
+  signal.throwIfAborted();
+  const blob = writer.finish();
+  await target.write(blob);
+  return blob.size;
+}
+
+/** Draws moments of a project in order, keeping a decoder open for each clip on screen. */
+class Painter {
+  private readers = new Map<string, FrameReader>();
+
+  constructor(private p: VideoProject, private ctx: CanvasRenderingContext2D) {}
+
+  async draw(t: number) {
+    const { p, ctx, readers } = this;
+    const items = visibleAt(p, t);
+    const active = new Set(items.map((x) => x.clip.id));
+    for (const [id, r] of readers) {
+      if (active.has(id)) continue;
+      r.close();
+      readers.delete(id);
+    }
+    await Promise.all(items.map(({ clip }) => {
+      if (clip.type !== 'video') return null;
+      let r = readers.get(clip.id);
+      // Decode only as large as the clip is ever shown.
+      if (!r) readers.set(clip.id, (r = new FrameReader(clip.assetId, Math.max(ctx.canvas.width, ctx.canvas.height) * Math.max(1, clip.scale) * (clip.fit === 'cover' ? 2 : 1) * cropZoom(clip.crop))));
+      return r.frameAt(sourceTime(clip, t));
+    }));
+    renderFrame(ctx, p, t, (c) => (c.type === 'image' ? getBitmap(c.assetId) ?? null : readers.get(c.id)?.current ?? null));
+  }
+
+  close() {
+    for (const r of this.readers.values()) r.close();
+  }
 }
 
 async function render(
@@ -112,7 +198,7 @@ async function render(
   if (audio) out.addAudioTrack(audio);
   await out.start();
 
-  const readers = new Map<string, FrameReader>();
+  const painter = new Painter(p, ctx);
   const mixer = new Mixer(p, 0);
   const frames = Math.max(1, Math.round(f.duration * f.fps));
   const totalSamples = Math.round((frames / f.fps) * SAMPLE_RATE);
@@ -127,21 +213,7 @@ async function render(
         await audio.add(toAudioBuffer(await mixer.next(n)));
         samples += n;
       }
-      const items = visibleAt(p, t);
-      const active = new Set(items.map((x) => x.clip.id));
-      for (const [id, r] of readers) {
-        if (active.has(id)) continue;
-        r.close();
-        readers.delete(id);
-      }
-      await Promise.all(items.map(({ clip }) => {
-        if (clip.type !== 'video') return null;
-        let r = readers.get(clip.id);
-        // Decode only as large as the clip is ever shown.
-        if (!r) readers.set(clip.id, (r = new FrameReader(clip.assetId, Math.max(f.width, f.height) * Math.max(1, clip.scale) * (clip.fit === 'cover' ? 2 : 1) * cropZoom(clip.crop))));
-        return r.frameAt(sourceTime(clip, t));
-      }));
-      renderFrame(ctx, p, t, (c) => (c.type === 'image' ? getBitmap(c.assetId) ?? null : readers.get(c.id)?.current ?? null));
+      await painter.draw(t);
       await video.add(t, 1 / f.fps);
       if (performance.now() - lastReport > 100) {
         lastReport = performance.now();
@@ -155,7 +227,7 @@ async function render(
     onProgress(1);
   } finally {
     mixer.close();
-    for (const r of readers.values()) r.close();
+    painter.close();
   }
 }
 

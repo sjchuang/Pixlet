@@ -177,6 +177,13 @@ export function frameSize(width: number, height: number) {
   return { width: side(width), height: side(height) };
 }
 
+/** A GIF that starts a project sets the frame, so saving gives back the same size and clear areas. */
+export function frameFor(p: VideoProject, a: Pick<Asset, 'width' | 'height' | 'gif'>): VideoProject {
+  if (!a.gif || p.media.length || p.tracks.some((t) => t.clips.length)) return p;
+  const k = Math.min(1, MAX_FRAME / Math.max(a.width, a.height));
+  return { ...p, width: Math.round(a.width * k), height: Math.round(a.height * k), background: a.gif.transparent ? 'transparent' : p.background };
+}
+
 export const MIN_SPEED = 0.1;
 export const MAX_SPEED = 16;
 

@@ -8,6 +8,7 @@ import { t } from '../lib/i18n';
 import { clamp, ctx2d, dragGesture, formatTime, px } from '../lib/util';
 import { Button, Toggle } from '../ui/kit';
 import { canDetach, closeTrackGaps, deleteSelected, detachSelected, duplicateSelected, splitAtPlayhead } from './actions';
+import { isGifProject } from './exporter';
 import { type Clip, EPS, type SoundClip, type Track, type TrackKind, clipEnd, hasSound, isVisual } from './model';
 import { addTrack, closeGapBefore, moveClip, patchClip, patchTrack, removeTrack, trimClip } from './ops';
 import { player, playing, time } from './player';
@@ -69,6 +70,11 @@ export function Timeline() {
     if (duration.peek()) scale.value = clamp((el.clientWidth - HEAD - 24) / duration.peek(), 1, 600);
     el.scrollLeft = 0;
   };
+  // A GIF often lasts a second or two, too small to grab at the usual zoom.
+  const started = duration.value > 0;
+  useEffect(() => {
+    if (started && isGifProject(history.peek()!)) fit();
+  }, [started]);
   const timeAt = (clientX: number) => {
     const el = box.current!;
     return Math.max(0, (clientX - el.getBoundingClientRect().left - HEAD + el.scrollLeft) / scale.peek());

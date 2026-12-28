@@ -74,7 +74,8 @@ function FramePanel() {
         <NumberField label={t('寬度', 'Width')} value={p.width} min={MIN_FRAME} max={MAX_FRAME} step={2} testId="frame-w" onChange={(w) => size(w, p.height)} />
         <NumberField label={t('高度', 'Height')} value={p.height} min={MIN_FRAME} max={MAX_FRAME} step={2} testId="frame-h" onChange={(h) => size(p.width, h)} />
         {source && <Button onClick={() => size(source.width, source.height)} testId="frame-source">{t(`使用素材尺寸 ${source.width} × ${source.height}`, `Use the clip's size, ${source.width} × ${source.height}`)}</Button>}
-        <ColorField label={t('底色', 'Backdrop')} value={p.background} onChange={(c) => edit((q) => ({ ...q, background: c! }), 'bg')} />
+        <ColorField label={t('底色', 'Backdrop')} value={p.background === 'transparent' ? null : p.background} nullable onChange={(c) => edit((q) => ({ ...q, background: c ?? 'transparent' }), 'bg')} />
+        {p.background === 'transparent' && <p class="hint">{t('透明只會保留在 GIF 和截圖，MP4 與 WebM 會變成黑色。', 'Only GIFs and screenshots stay transparent. MP4 and WebM turn black.')}</p>}
       </Section>
       <Section><p class="hint">{t('選取時間軸上的片段，就能在這裡調整。', 'Select a clip on the timeline to edit it here.')}</p></Section>
     </div>
@@ -87,7 +88,7 @@ function SpeedPanel({ clip }: { clip: Extract<Clip, { speed: number }> }) {
     <Section title={t('播放速度', 'Speed')}>
       <div class="chips">{SPEEDS.map((s) => <button type="button" key={s} class={Math.abs(clip.speed - s) < 0.005 ? 'on' : ''} onClick={() => changeSpeed(clip.id, s)} data-testid={`speed-${s}`}>{s}×</button>)}</div>
       <Slider label={t('倍率', 'Rate')} value={clip.speed} min={MIN_SPEED} max={MAX_SPEED} step={0.05} reset={1} unit="×" onInput={(v) => changeSpeed(clip.id, v)} />
-      <p class="hint">{t('聲音會跟著變速，音高保持不變。', 'Sound follows the speed and keeps its pitch.')}</p>
+      {getAsset(clip.assetId)?.hasAudio && <p class="hint">{t('聲音會跟著變速，音高保持不變。', 'Sound follows the speed and keeps its pitch.')}</p>}
     </Section>
   );
 }

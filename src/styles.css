@@ -164,7 +164,11 @@ h3 { font-size: 12px; font-weight: 600; }
 .crop b.nw, .crop b.n, .crop b.ne { top: 0; } .crop b.sw, .crop b.s, .crop b.se { top: 100%; } .crop b.w, .crop b.e { top: 50%; }
 .crop b.nw, .crop b.se { cursor: nwse-resize; } .crop b.ne, .crop b.sw { cursor: nesw-resize; } .crop b.n, .crop b.s { cursor: ns-resize; } .crop b.w, .crop b.e { cursor: ew-resize; }
 .crop-size { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 2px 8px; border-radius: 5px; background: rgba(0, 0, 0, .7); font-size: 12px; white-space: nowrap; pointer-events: none; }
-.zoombar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; padding: 3px; border-radius: 10px; background: rgba(22, 24, 27, .94); border: 1px solid var(--line); }
+.stagebars { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 8px; }
+.zoombar { display: flex; align-items: center; padding: 3px; border-radius: 10px; background: rgba(22, 24, 27, .94); border: 1px solid var(--line); }
+.playbar { gap: 8px; padding-right: 12px; }
+.playbar input { width: 160px; }
+.playbar span { min-width: 52px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .zoom-value { width: 52px; height: 26px; border: 0; background: none; font-size: 12px; font-variant-numeric: tabular-nums; }
 
 .presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 6px; }
@@ -244,7 +248,7 @@ button.update-pill { cursor: pointer; }
 .preview:fullscreen { background: #000; }
 .preview-stage { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
 .preview-frame { position: relative; }
-.preview-frame > canvas { display: block; width: 100%; height: 100%; outline: 1px solid rgba(255, 255, 255, .4); box-shadow: 0 6px 24px rgba(0, 0, 0, .45); }
+.preview-frame > canvas { display: block; width: 100%; height: 100%; background: repeating-conic-gradient(#2b2e33 0 25%, #212429 0 50%) 0 0 / 16px 16px; outline: 1px solid rgba(255, 255, 255, .4); box-shadow: 0 6px 24px rgba(0, 0, 0, .45); }
 .preview:fullscreen canvas { outline: 0; box-shadow: none; }
 .transport { flex: none; background: var(--bg); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 46px; padding: 0 12px; }
 /* Icon only where the row has no room for the word. */

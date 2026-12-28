@@ -4,8 +4,8 @@ import wasmURL from '@ffmpeg/core/wasm?url';
 
 /**
  * FFmpeg covers what the platform's own codecs cannot: importing formats the browser cannot
- * decode, writing H.264/AAC where no encoder is built in, and GIF. It is large, so it loads on
- * first use only.
+ * decode, and writing H.264/AAC where no encoder is built in. It is large, so it loads on first
+ * use only.
  */
 let instance: Promise<FFmpeg> | null = null;
 let tail = '';

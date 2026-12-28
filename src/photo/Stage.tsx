@@ -5,6 +5,7 @@ import { type Handle, type Rect, fitAspect, hitBox, inscribedRect, resizeRect } 
 import { t } from '../lib/i18n';
 import { clamp, dragGesture, isTyping, px } from '../lib/util';
 import { Gizmo } from '../ui/Gizmo';
+import { frameTick } from './animation';
 import type { Layer } from './model';
 import { addLayer, effectLayer, isLine, lineBox, penLayer, scaleLayer, shapeLayer, shownLayers, storedBox, straightenDoc, textLayer } from './ops';
 import { renderPhoto } from './render';
@@ -60,6 +61,7 @@ export function Stage() {
     const d = shown.value;
     const { zoom } = view.value;
     void backendEpoch.value;
+    void frameTick.value;
     if (!d) return;
     const id = requestAnimationFrame(() => {
       if (!canvas.current) return;

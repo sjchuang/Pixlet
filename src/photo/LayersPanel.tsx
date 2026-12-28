@@ -5,7 +5,7 @@ import { t } from '../lib/i18n';
 import { Button, explain, notify } from '../ui/kit';
 import type { Layer } from './model';
 import { moveLayer, patchLayer, removeLayer } from './ops';
-import { edit, history, mergeDown, selectedId, tool } from './store';
+import { edit, history, isMoving, mergeDown, selectedId, tool } from './store';
 
 function Thumb({ l }: { l: Layer }) {
   if (l.type === 'image') return <img src={assetViews.value[l.assetId]?.thumb} alt="" draggable={false} />;
@@ -22,6 +22,7 @@ export function LayersPanel({ onDuplicate }: { onDuplicate: (id: string) => void
   const sel = selectedId.value;
   const index = d.layers.findIndex((l) => l.id === sel);
   const flip = d.layers[index]?.type === 'flip';
+  const moving = !flip && (isMoving(d.layers[index]) || isMoving(d.layers[index - 1]));
   const drop = (target: string) => {
     const id = dragging.peek();
     dragging.value = over.value = null;
@@ -35,7 +36,7 @@ export function LayersPanel({ onDuplicate }: { onDuplicate: (id: string) => void
           <Button small variant="ghost" icon={ChevronUp} title={t('上移', 'Move up')} disabled={index < 0 || index === d.layers.length - 1} onClick={() => edit((x) => moveLayer(x, sel!, index + 1))} testId="layer-up" />
           <Button small variant="ghost" icon={ChevronDown} title={t('下移', 'Move down')} disabled={index < 1} onClick={() => edit((x) => moveLayer(x, sel!, index - 1))} testId="layer-down" />
           <Button small variant="ghost" icon={Copy} title={t('複製', 'Duplicate')} disabled={index < 0} onClick={() => onDuplicate(sel!)} testId="layer-duplicate" />
-          <Button small variant="ghost" icon={Layers2} title={flip ? t('套用到下方圖層', 'Apply to the layers beneath') : t('向下合併', 'Merge down')} disabled={index < 1 || (!flip && d.layers[index - 1].type === 'flip')} onClick={() => mergeDown(sel!).catch((e) => notify(explain(e), 'error'))} testId="layer-merge" />
+          <Button small variant="ghost" icon={Layers2} title={flip ? t('套用到下方圖層', 'Apply to the layers beneath') : moving ? t('動圖不能合併，匯出時會自動套用到每一格', 'Animated pictures cannot be merged. Export applies every layer to all frames.') : t('向下合併', 'Merge down')} disabled={index < 1 || moving || (!flip && d.layers[index - 1].type === 'flip')} onClick={() => mergeDown(sel!).catch((e) => notify(explain(e), 'error'))} testId="layer-merge" />
           <Button small variant="ghost" icon={Trash2} title={t('刪除', 'Delete')} disabled={index < 0} onClick={() => edit((x) => removeLayer(x, sel!))} testId="layer-delete" />
         </div>
       </header>

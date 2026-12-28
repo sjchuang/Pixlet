@@ -19,7 +19,8 @@ src-tauri/  desktop window, installer and updates
 | **WebGPU** (`gpu.ts`) | Colour adjustments. Falls back to WebGL2, then to plain CPU code. `color.ts` is the reference; the two shaders mirror it, and a test compares them. |
 | **Canvas 2D** (`text.ts`, `effects.ts`, each editor's renderer) | Everything drawn: layers, text, shapes, mosaic, transitions. |
 | **WebCodecs**, through Mediabunny (`media.ts`, `video/exporter.ts`) | Reading and writing video with the computer's own codecs. |
-| **FFmpeg**, as WebAssembly (`ffmpeg.ts`) | Importing formats the web view cannot decode, H.264/AAC where no encoder is built in, and GIF. Loads on first use. |
+| **FFmpeg**, as WebAssembly (`ffmpeg.ts`) | Importing formats the web view cannot decode, and H.264/AAC where no encoder is built in. Loads on first use. |
+| **GIF** (`lib/gif.ts`) | Reading and writing animated GIFs in plain code, so frames, timing, looping and transparency survive. The photo editor shows one frame at a time (`photo/animation.ts`); the video editor treats a GIF as a clip. |
 | **ONNX Runtime** | Not included yet. It arrives with the AI tools, as another module in `engine/`. |
 
 ## Rules that keep it simple

@@ -7,12 +7,15 @@ This project follows [Semantic Versioning](https://semver.org).
 **Photo editor**
 
 - Open PGM pictures, such as robot maps, and save them back as 8-bit PGM with untouched pixels unchanged
+- Animated GIFs play while you edit, every edit applies to all frames, and saving as GIF keeps timing, looping and transparency
 
 **Video editor**
 
 - Point at a gap on the timeline to delete it and join the clips on either side
 - The camera button is now **Screenshot**: it saves the current frame straight to Downloads, named by date and time
 - New videos are called "New Project", then "New Project (1)" and so on, instead of taking the first file's name
+- Animated GIFs are moving clips you can trim, split and change speed; a project started from a GIF takes its size and exports with its timing
+- GIF export no longer needs FFmpeg, and the backdrop can be transparent
 
 ## [0.1.0] - 2026-12-24
 
