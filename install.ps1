@@ -1,4 +1,4 @@
-# Installs the latest stable Pixlet for the current user:
+# Installs the newest Pixlet, betas included, for the current user:
 #   irm https://raw.githubusercontent.com/sjchuang/pixlet/main/install.ps1 | iex
 # -From takes a folder with the release files instead of downloading them.
 param([string]$From)
@@ -15,7 +15,10 @@ function Install-Pixlet([string]$From) {
             Copy-Item (Join-Path $From '*-setup.exe'), (Join-Path $From 'SHA256SUMS.txt') $work
         } else {
             [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-            $release = Invoke-RestMethod 'https://api.github.com/repos/sjchuang/pixlet/releases/latest'
+            # Windows PowerShell passes the list on as one item, so it goes through a variable first.
+            $releases = Invoke-RestMethod 'https://api.github.com/repos/sjchuang/pixlet/releases?per_page=100'
+            $release = $releases | Where-Object { $_.tag_name -match '^v\d+\.\d+\.\d+$' } |
+                Sort-Object { [version]$_.tag_name.Substring(1) } -Descending | Select-Object -First 1
             Write-Host "Downloading Pixlet $($release.tag_name)..."
             foreach ($a in $release.assets | Where-Object { $_.name -like '*-setup.exe' -or $_.name -eq 'SHA256SUMS.txt' }) {
                 Invoke-WebRequest $a.browser_download_url -OutFile (Join-Path $work $a.name) -UseBasicParsing

@@ -40,7 +40,7 @@ AI 工具（自動去背、物件移除、影像超解析、自動字幕）規�
 
 ## 安裝
 
-**Windows 一行指令**：在 PowerShell 貼上，就會下載並安裝最新版。
+**Windows 一行指令**：在 PowerShell 貼上，就會下載並安裝最新版本（包含 Beta 版）。
 
 ```powershell
 irm https://raw.githubusercontent.com/sjchuang/pixlet/main/install.ps1 | iex

@@ -17,7 +17,7 @@ AI tools (background removal, object removal, super-resolution, automatic subtit
 
 ## Install
 
-**One line on Windows**, in PowerShell:
+**One line on Windows**, in PowerShell. It installs the newest version, betas included:
 
 ```powershell
 irm https://raw.githubusercontent.com/sjchuang/pixlet/main/install.ps1 | iex

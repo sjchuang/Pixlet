@@ -11,7 +11,7 @@ Issues and pull requests are welcome in Chinese or English.
 
 ## Releasing
 
-Stable versions are always x.y.0. Any other patch number is a beta: 0.1.1, 0.1.2 and so on lead up to 0.2.0. The CI workflow marks betas as pre-releases, the one-line installer skips them, the app offers them only with Beta Updates on, and on PyPI they are called 0.1.1b0, which pip installs only with `--pre`. The notes of a stable version should cover everything since the last stable one.
+Stable versions are always x.y.0. Any other patch number is a beta: 0.1.1, 0.1.2 and so on lead up to 0.2.0. The CI workflow marks betas as pre-releases, the one-line installer takes the newest version of either kind, the app offers them only with Beta Updates on, and on PyPI they are called 0.1.1b0, which pip installs only with `--pre`. The notes of a stable version should cover everything since the last stable one.
 
 1. Set the version with `npm version --no-git-tag-version 0.1.1`, set the same in `src-tauri/Cargo.toml` and `Cargo.lock`, run `node scripts/notices.mjs`, and date its section in `CHANGELOG.md`.
 2. Push to `main`. **A new version number there is the release:** once the CI workflow has built and tested everything, Windows included, it tags the commit, publishes the GitHub release with that changelog section and starts the PyPI upload. A version that already has a tag is not published again.
