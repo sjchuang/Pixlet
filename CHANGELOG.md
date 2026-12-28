@@ -6,7 +6,7 @@ Stable versions are x.y.0. Any other last number is a beta on the way to the nex
 
 **Photo editor**
 
-- **Polygon** tool (`G`): click each corner, hold Shift for horizontal, vertical or 45° edges, and click the first corner or press Enter to finish
+- **Polygon** tool (`G`): click each corner, hold Shift for horizontal, vertical or 45° edges, and click the first corner or press Enter to finish; drag a finished polygon's corners to reshape it
 
 ## [0.1.1] - 2026-12-28
 

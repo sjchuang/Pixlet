@@ -6,8 +6,8 @@ import { t } from '../lib/i18n';
 import { clamp, dragGesture, isTyping, px } from '../lib/util';
 import { Gizmo } from '../ui/Gizmo';
 import { frameTick } from './animation';
-import type { Layer } from './model';
-import { addLayer, effectLayer, isLine, lineBox, pointsLayer, scaleLayer, shapeLayer, shownLayers, storedBox, straightenDoc, textLayer } from './ops';
+import type { Layer, ShapeLayer } from './model';
+import { addLayer, effectLayer, isLine, lineBox, moveCorner, pointsLayer, polygonCorners, scaleLayer, shapeLayer, shownLayers, storedBox, straightenDoc, textLayer } from './ops';
 import { renderPhoto } from './render';
 import { edit, editingText, fitRequest, history, look, polygon, selected, selectedId, tool } from './store';
 import { cropState, view } from './view';
@@ -222,10 +222,11 @@ export function Stage() {
       <div class="paper" style={{ transform: `translate(${x}px, ${y}px)`, ...px({ width: doc.width * zoom, height: doc.height * zoom }) }}>
         <canvas ref={canvas} data-testid="photo-canvas" class={zoom >= 3 ? 'pixelated' : ''} />
         {active === 'select' && sel && !sel.locked && sel.visible && !panning.value && (
-          <Gizmo box={sel} zoom={zoom} frame={{ w: doc.width, h: doc.height }} line={isLine(sel)}
+          <Gizmo box={sel} zoom={zoom} frame={{ w: doc.width, h: doc.height }} line={isLine(sel)} pad={sel.type === 'shape' && sel.shape === 'polygon' ? 14 : 0}
             keepAspect={sel.type === 'image' || sel.type === 'text'} edges={sel.type !== 'text' && sel.type !== 'image'}
             onChange={change} onEnd={endGesture} onDoubleClick={() => sel.type === 'text' && (editingText.value = sel.id)} />
         )}
+        {active === 'select' && sel?.type === 'shape' && sel.shape === 'polygon' && !sel.locked && sel.visible && !panning.value && <PolygonCorners layer={sel} zoom={zoom} />}
         {active === 'polygon' && <PolygonOverlay zoom={zoom} />}
         {active === 'crop' && <CropOverlay zoom={zoom} />}
       </div>
@@ -298,6 +299,33 @@ function PolygonOverlay({ zoom }: { zoom: number }) {
       <polyline class="edge" points={points} />
       {path.length > 2 && !closing && <line class={next?.aligned ? 'guide' : 'edge closing'} x1={end[0] * zoom} y1={end[1] * zoom} x2={first[0] * zoom} y2={first[1] * zoom} />}
       {corners.map(([x, y], i) => <circle key={i} class={`handle ${i === 0 && closing ? 'closing' : ''}`} cx={x * zoom} cy={y * zoom} r={i === 0 && closing ? 7 : 4} />)}
+    </svg>
+  );
+}
+
+/** A handle on every corner of a finished polygon, given as it appears in the picture. */
+function PolygonCorners({ layer, zoom }: { layer: ShapeLayer; zoom: number }) {
+  const corners = polygonCorners(layer);
+  const start = (i: number) => (e: PointerEvent) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    const n = corners.length;
+    const sides = [corners[(i + n - 1) % n], corners[(i + 1) % n]];
+    dragGesture(e, (dx, dy, ev) => {
+      let to: [number, number] = [corners[i][0] + dx / zoom, corners[i][1] + dy / zoom];
+      if (ev.shiftKey) {
+        // Either edge can be the straight one: take whichever needs the smaller correction. Near enough, both are.
+        const away = (p: [number, number]) => Math.hypot(p[0] - to[0], p[1] - to[1]);
+        const [a, b] = [snapEdge(sides[0], to, sides[1], 8 / zoom), snapEdge(sides[1], to, sides[0], 8 / zoom)];
+        to = (a.aligned === b.aligned ? away(a.point) <= away(b.point) : a.aligned) ? a.point : b.point;
+      }
+      const { points, ...moved } = moveCorner(layer, i, to);
+      edit((d) => ({ ...d, layers: d.layers.map((l) => (l.id === layer.id ? { ...l, points, ...storedBox(d, l.id, moved) } : l)) }), gestureKey());
+    }, endGesture);
+  };
+  return (
+    <svg class="gizmo" aria-hidden="true">
+      {corners.map(([x, y], i) => <circle key={i} class="handle corner" cx={x * zoom} cy={y * zoom} r={5} onPointerDown={start(i)} data-testid="polygon-corner" />)}
     </svg>
   );
 }

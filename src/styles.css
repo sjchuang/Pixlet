@@ -152,6 +152,7 @@ h3 { font-size: 12px; font-weight: 600; }
 .gizmo .body.line { stroke: none; }
 .gizmo .handle { fill: #fff; stroke: var(--accent); stroke-width: 1.5; pointer-events: all; cursor: pointer; }
 .gizmo .handle.rotate { cursor: grab; }
+.gizmo .handle.corner { fill: var(--accent); stroke: #fff; cursor: move; }
 .gizmo .stem { stroke: var(--accent); stroke-width: 1.5; }
 .gizmo.polygon * { pointer-events: none; }
 .gizmo .edge { fill: none; stroke: var(--accent); stroke-width: 1.5; }

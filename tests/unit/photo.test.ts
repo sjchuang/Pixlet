@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ImageLayer, PhotoDoc } from '../../src/photo/model';
-import { cropDoc, applyFlip, duplicateLayer, flipAll, flipLayer, imageLayer, lineBox, lineEnds, moveLayer, pointsLayer, resizeDoc, rotateDoc90, shownLayers, storedBox, straightenDoc } from '../../src/photo/ops';
+import { cropDoc, applyFlip, duplicateLayer, flipAll, flipLayer, imageLayer, lineBox, lineEnds, moveCorner, moveLayer, pointsLayer, polygonCorners, resizeDoc, rotateDoc90, shownLayers, storedBox, straightenDoc } from '../../src/photo/ops';
 import { stitchDoc, stitchLayout } from '../../src/photo/stitch';
 import type { Asset } from '../../src/engine/assets';
 
@@ -84,6 +84,16 @@ describe('layers', () => {
   it('lines round-trip through their box', () => {
     const [a, b] = lineEnds(lineBox(10, 20, -30, 70, 4));
     expect([...a, ...b].map((n) => Math.round(n))).toEqual([10, 20, -30, 70]);
+  });
+  it('moves one polygon corner and leaves the rest, also when rotated and flipped', () => {
+    const square = pointsLayer('polygon', 'p', [[10, 10], [50, 10], [50, 50], [10, 50]], { stroke: '#fff', strokeWidth: 3, fill: null });
+    const l = { ...square, rot: 30, flipX: true };
+    const before = polygonCorners(l);
+    polygonCorners(moveCorner(l, 2, [90, -20])).forEach(([x, y], i) => {
+      const [ex, ey] = i === 2 ? [90, -20] : before[i];
+      expect(x).toBeCloseTo(ex);
+      expect(y).toBeCloseTo(ey);
+    });
   });
   it('pen points are stored within the box', () => {
     const l = pointsLayer('pen', 'p', [[10, 10], [30, 50], [20, 20]], { stroke: '#fff', strokeWidth: 3, fill: null });

@@ -201,6 +201,43 @@ test('draws polygons corner by corner, with Shift for straight and diagonal edge
   await expect.poll(() => isRed(0.5, 0.5)).toBe(true);
 });
 
+test('drags single corners of a finished polygon', async ({ page }) => {
+  const canvas = page.getByTestId('photo-canvas');
+  const dots = page.getByTestId('polygon-corner');
+  const place = async (i: number) => {
+    const [d, c] = [(await dots.nth(i).boundingBox())!, (await canvas.boundingBox())!];
+    return [(d.x + d.width / 2 - c.x) / c.width, (d.y + d.height / 2 - c.y) / c.height];
+  };
+  const isAt = (i: number, x: number, y: number) => expect.poll(async () => { const p = await place(i); return Math.hypot(p[0] - x, p[1] - y); }, `corner ${i}`).toBeLessThan(0.004);
+  await page.keyboard.press('g');
+  for (const [x, y] of [[0.2, 0.3], [0.5, 0.3], [0.5, 0.7], [0.2, 0.7]]) { const p = await at(canvas, x, y); await page.mouse.click(p.x, p.y); }
+  await page.keyboard.press('Enter');
+  await expect(dots).toHaveCount(4);
+
+  await drag(page, await at(dots.nth(2), 0.5, 0.5), await at(canvas, 0.7, 0.6));
+  await isAt(2, 0.7, 0.6);
+  await isAt(0, 0.2, 0.3);
+  await isAt(1, 0.5, 0.3);
+  await isAt(3, 0.2, 0.7);
+
+  // With Shift it comes back square, though the pointer is a little off.
+  await page.keyboard.down('Shift');
+  await drag(page, await at(dots.nth(2), 0.5, 0.5), await at(canvas, 0.503, 0.705));
+  await page.keyboard.up('Shift');
+  await isAt(2, 0.5, 0.7);
+
+  // Each drag is one step to undo, and corners are where they appear under a flip.
+  await page.getByTestId('undo').click();
+  await isAt(2, 0.7, 0.6);
+  await page.keyboard.press('Escape');
+  await page.getByTestId('flip-x').click();
+  await page.getByTestId('layer-row').nth(1).click();
+  await isAt(2, 0.3, 0.6);
+  await drag(page, await at(dots.nth(2), 0.5, 0.5), await at(canvas, 0.4, 0.8));
+  await isAt(2, 0.4, 0.8);
+  await isAt(0, 0.8, 0.3);
+});
+
 test('mosaic and blur hide what is beneath and can be removed again', async ({ page }) => {
   const canvas = page.getByTestId('photo-canvas');
   await page.getByTestId('tool-line').click();

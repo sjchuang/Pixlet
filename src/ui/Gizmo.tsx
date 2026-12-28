@@ -8,12 +8,14 @@ const unit = (h: Handle): [number, number] => [h.includes('e') ? 1 : h.includes(
 const CURSORS = ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'];
 
 /** Move, resize and rotate handles for one item, drawn over a canvas shown at `zoom` screen pixels per unit. */
-export function Gizmo({ box, zoom, frame, keepAspect, edges = true, rotate = true, line = false, onChange, onEnd, onDoubleClick }: {
+export function Gizmo({ box, zoom, frame, keepAspect, edges = true, rotate = true, line = false, pad = 0, onChange, onEnd, onDoubleClick }: {
   box: Box; zoom: number; frame: { w: number; h: number };
   /** Corners keep proportions by default; Shift inverts it. */
   keepAspect: boolean; edges?: boolean; rotate?: boolean;
   /** Shows two end handles instead of a frame. */
   line?: boolean;
+  /** Screen pixels between the item and the frame around it. */
+  pad?: number;
   onChange: (b: Box, kind: 'move' | 'resize' | 'rotate') => void; onEnd?: () => void; onDoubleClick?: () => void;
 }) {
   const [guides, setGuides] = useState<{ x: number | null; y: number | null }>({ x: null, y: null });
@@ -22,7 +24,7 @@ export function Gizmo({ box, zoom, frame, keepAspect, edges = true, rotate = tru
     onEnd?.();
   };
   const at = (ux: number, uy: number, extra = 0): [number, number] => {
-    const [x, y] = rotatePoint((ux * box.w * zoom) / 2, (uy * box.h * zoom) / 2 + extra, box.rot);
+    const [x, y] = rotatePoint(ux * ((box.w * zoom) / 2 + pad), uy * ((box.h * zoom) / 2 + pad) + extra, box.rot);
     return [box.cx * zoom + x, box.cy * zoom + y];
   };
   const startMove = (e: PointerEvent) => {
@@ -95,8 +97,8 @@ export function Gizmo({ box, zoom, frame, keepAspect, edges = true, rotate = tru
       {guides.x !== null && <line class="guide" x1={guides.x * zoom} x2={guides.x * zoom} y1={0} y2={frame.h * zoom} />}
       {guides.y !== null && <line class="guide" y1={guides.y * zoom} y2={guides.y * zoom} x1={0} x2={frame.w * zoom} />}
       <g transform={`rotate(${box.rot} ${box.cx * zoom} ${box.cy * zoom})`}>
-        <rect class={line ? 'body line' : 'body'} x={(box.cx - box.w / 2) * zoom} y={box.cy * zoom - Math.max(line ? 8 : 4, (box.h * zoom) / 2)}
-          width={box.w * zoom} height={Math.max(line ? 16 : 8, box.h * zoom)} onPointerDown={startMove} onDblClick={onDoubleClick} data-handle="move" />
+        <rect class={line ? 'body line' : 'body'} x={(box.cx - box.w / 2) * zoom - pad} y={box.cy * zoom - Math.max(line ? 8 : 4, (box.h * zoom) / 2 + pad)}
+          width={box.w * zoom + pad * 2} height={Math.max(line ? 16 : 8, box.h * zoom + pad * 2)} onPointerDown={startMove} onDblClick={onDoubleClick} data-handle="move" />
       </g>
       {line ? (
         [-1, 1].map((side) => {

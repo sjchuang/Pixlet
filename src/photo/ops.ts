@@ -72,6 +72,24 @@ export function pointsLayer(kind: 'pen' | 'polygon', name: string, pts: [number,
   };
 }
 
+/** A polygon's corners in document coordinates. */
+export const polygonCorners = (l: ShapeLayer): [number, number][] => (l.points ?? []).map(([px, py]) => {
+  const [x, y] = rotatePoint((px - 0.5) * l.w * (l.flipX ? -1 : 1), (py - 0.5) * l.h * (l.flipY ? -1 : 1), l.rot);
+  return [l.cx + x, l.cy + y];
+});
+/** Puts one corner somewhere else in the document. The others stay where they are while the box is refitted around them all. */
+export function moveCorner(l: ShapeLayer, index: number, to: [number, number]): ShapeLayer {
+  const [fx, fy] = [l.flipX ? -1 : 1, l.flipY ? -1 : 1];
+  const local = polygonCorners(l).map((p, i): [number, number] => {
+    const [x, y] = i === index ? to : p;
+    const [lx, ly] = rotatePoint(x - l.cx, y - l.cy, -l.rot);
+    return [lx * fx, ly * fy];
+  });
+  const { cx, cy, w, h, points } = pointsLayer('polygon', l.name, local, l);
+  const [ox, oy] = rotatePoint(cx * fx, cy * fy, l.rot);
+  return { ...l, cx: l.cx + ox, cy: l.cy + oy, w, h, points };
+}
+
 export function effectLayer(effect: EffectLayer['effect'], name: string, r: Rect, ellipse: boolean, strength: number): EffectLayer {
   return { ...base(name), type: 'effect', effect, ellipse, strength, cx: r.x + r.w / 2, cy: r.y + r.h / 2, w: r.w, h: r.h };
 }

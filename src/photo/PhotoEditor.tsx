@@ -326,6 +326,7 @@ function LayerProps({ layer: l }: { layer: Layer }) {
       )}
       {l.type === 'shape' && (
         <Section title={l.name}>
+          {l.shape === 'polygon' && <p class="hint">{t('拖曳實心圓點可移動各個角，按住 Shift 可鎖定水平、垂直或 45° 斜線。', 'Drag the filled dots to move single corners. Hold Shift for horizontal, vertical or 45° edges.')}</p>}
           <ColorField label={hasInside(l.shape) ? t('框線', 'Outline') : t('顏色', 'Colour')} nullable={hasInside(l.shape)} value={l.stroke}
             onChange={(stroke) => { patchSelected({ stroke }, 'stroke'); look.value = { ...look.peek(), stroke }; }} />
           {hasInside(l.shape) && <ColorField label={t('填滿', 'Fill')} nullable fallback={l.stroke ?? '#ef4444'} value={l.fill} onChange={(fill) => { patchSelected({ fill }, 'fill'); look.value = { ...look.peek(), fill }; }} />}
