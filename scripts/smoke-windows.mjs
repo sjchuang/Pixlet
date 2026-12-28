@@ -53,10 +53,15 @@ const run = async () => {
   check((await page.getByTestId('clip-video').count()) === 2, 'imports H.264, VP9 and MP3');
   await page.getByTestId('tl-fit').click();
   await page.getByTestId('cut').click();
+  // The clock follows the sound device, which a fresh machine can take a second or more to open.
+  const pressed = Date.now();
   await page.getByTestId('play').click();
-  await page.waitForTimeout(1500);
-  const clock = await page.getByTestId('clock').innerText();
-  check(parseFloat(clock.split(':')[1]) > 0.5, `plays (${clock})`);
+  let clock;
+  do {
+    await page.waitForTimeout(100);
+    clock = await page.getByTestId('clock').innerText();
+  } while (parseFloat(clock.split(':')[1]) < 1 && Date.now() - pressed < 10_000);
+  check(parseFloat(clock.split(':')[1]) >= 1, `plays (${clock} after ${Date.now() - pressed} ms)`);
   await page.getByTestId('play').click();
   await page.waitForTimeout(500);
   await page.screenshot({ path: join(out, 'video.png') });
