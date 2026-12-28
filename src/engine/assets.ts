@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals';
+import { decodePgm, isPgm, readPgmHeader } from '../lib/pgm';
 import { ctx2d, makeCanvas, uid } from '../lib/util';
 
 /** An imported file. Documents refer to assets by id and never hold pixels themselves. */
@@ -41,6 +42,7 @@ export const setAssetView = (id: string, patch: AssetView) => {
 const MAX_IMAGE_SIDE = 16384;
 
 async function decodeImage(blob: Blob): Promise<ImageBitmap> {
+  if (isPgm(new Uint8Array(await blob.slice(0, 3).arrayBuffer()))) return decodePgmImage(blob);
   try {
     return await createImageBitmap(blob, { imageOrientation: 'from-image' });
   } catch (cause) {
@@ -60,6 +62,20 @@ async function decodeImage(blob: Blob): Promise<ImageBitmap> {
       URL.revokeObjectURL(url);
     }
   }
+}
+
+async function decodePgmImage(blob: Blob): Promise<ImageBitmap> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let picture: ImageData;
+  try {
+    const header = readPgmHeader(bytes);
+    if (Math.max(header.width, header.height) > MAX_IMAGE_SIDE) throw new Error('image-too-large');
+    picture = new ImageData(decodePgm(bytes, header), header.width, header.height);
+  } catch (cause) {
+    if ((cause as Error).message === 'image-too-large') throw cause;
+    throw new Error('unsupported-image', { cause });
+  }
+  return createImageBitmap(picture);
 }
 
 export async function registerImage(asset: Asset): Promise<Asset> {

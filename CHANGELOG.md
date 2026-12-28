@@ -4,6 +4,10 @@ This project follows [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+**Photo editor**
+
+- Open PGM pictures, such as robot maps, and save them back as 8-bit PGM with untouched pixels unchanged
+
 **Video editor**
 
 - Point at a gap on the timeline to delete it and join the clips on either side

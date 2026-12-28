@@ -2,8 +2,9 @@ import { computed, signal } from '@preact/signals';
 import { getAsset, importImage, registerImage, toMeta } from '../engine/assets';
 import { History } from '../lib/history';
 import { t } from '../lib/i18n';
+import { PGM_TYPE, packPgm, toGrey } from '../lib/pgm';
 import type { ProjectFile } from '../lib/project-file';
-import { canvasToBlob, makeCanvas, stripExt, uid } from '../lib/util';
+import { canvasToBlob, ctx2d, makeCanvas, stripExt, uid } from '../lib/util';
 import type { Layer, PhotoDoc } from './model';
 import { addLayer, applyFlip, docFromAsset, imageLayer, patchLayer, usedAssets } from './ops';
 import { renderPhoto } from './render';
@@ -68,9 +69,20 @@ export async function addPictures(files: { blob: Blob; name: string }[], asNew =
   return errors;
 }
 
-export async function exportPhoto(type: 'image/png' | 'image/jpeg' | 'image/webp', quality: number, scale: number): Promise<Blob> {
+export type PhotoType = 'image/png' | 'image/jpeg' | 'image/webp' | typeof PGM_TYPE;
+
+/** Reads the canvas a band at a time, so a large picture is never held in memory twice. */
+function canvasToPgm(c: HTMLCanvasElement): Blob {
+  const ctx = ctx2d(c);
+  const rows: Uint8Array<ArrayBuffer>[] = [];
+  for (let y = 0; y < c.height; y += 1024) rows.push(toGrey(ctx.getImageData(0, y, c.width, Math.min(1024, c.height - y)).data));
+  return packPgm(c.width, c.height, rows);
+}
+
+export async function exportPhoto(type: PhotoType, quality: number, scale: number): Promise<Blob> {
   const c = makeCanvas(1, 1);
-  renderPhoto(c, history.peek()!, scale, { background: type === 'image/jpeg' ? '#ffffff' : null });
+  renderPhoto(c, history.peek()!, scale, { background: type === 'image/jpeg' || type === PGM_TYPE ? '#ffffff' : null });
+  if (type === PGM_TYPE) return canvasToPgm(c);
   const blob = await canvasToBlob(c, type, quality);
   if (blob.type !== type) throw new Error(t('這個瀏覽器不支援此格式。', 'This browser does not support that format.'));
   return blob;

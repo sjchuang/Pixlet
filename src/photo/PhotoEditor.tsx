@@ -5,10 +5,12 @@ import {
 } from 'lucide-preact';
 import { useEffect } from 'preact/hooks';
 import { screen } from '../app-state';
+import { getAsset } from '../engine/assets';
 import { NEUTRAL } from '../engine/color';
 import { t } from '../lib/i18n';
-import { chooseSaveTarget, pickFiles } from '../lib/files';
+import { IMAGE_ACCEPT, chooseSaveTarget, isPgmName, isPicture, pickFiles } from '../lib/files';
 import type { Box } from '../lib/geometry';
+import { PGM_TYPE } from '../lib/pgm';
 import { clamp, formatBytes, isTyping, stripExt } from '../lib/util';
 import { Button, Check, ColorField, Modal, NumberField, Section, Select, Slider, explain, notify } from '../ui/kit';
 import { AdjustPanel, TextPanel, sampleOfAsset } from '../ui/panels';
@@ -19,10 +21,8 @@ import { StitchDialog } from './StitchDialog';
 import { Stage, setCrop, startCrop } from './Stage';
 import { BLEND_MODES, type Blend, type Layer } from './model';
 import { cropDoc, duplicateLayer, flipAll, patchLayer, removeLayer, resizeCanvas, resizeDoc, rotateDoc90, shownLayers, storedBox, straightenDoc, toggleFlip, withTextStyle } from './ops';
-import { type Tool, addPictures, edit, editingText, exportPhoto, fitRequest, history, look, patchSelected, selected, selectedId, title, tool } from './store';
+import { type PhotoType, type Tool, addPictures, edit, editingText, exportPhoto, fitRequest, history, look, patchSelected, selected, selectedId, title, tool } from './store';
 import { cropState, view } from './view';
-
-const IMAGE_ACCEPT = 'image/*';
 
 const TOOLS: { id: Tool; icon: LucideIcon; zh: string; en: string; key: string; gap?: boolean }[] = [
   { id: 'select', icon: MousePointer2, zh: '選取', en: 'Select', key: 'V' },
@@ -93,7 +93,7 @@ export function PhotoEditor() {
     };
     const paste = async (e: ClipboardEvent) => {
       if (isTyping(e)) return;
-      const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));
+      const files = [...(e.clipboardData?.files ?? [])].filter(isPicture);
       if (!files.length) return;
       e.preventDefault();
       const errors = await addPictures(files.map((f) => ({ blob: f, name: t('貼上的圖片', 'Pasted picture') })));
@@ -346,11 +346,11 @@ function ResizeDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-type PhotoType = 'image/png' | 'image/jpeg' | 'image/webp';
-
 function ExportDialog({ onClose }: { onClose: () => void }) {
   const d = history.value!;
-  const type = useSignal<PhotoType>('image/jpeg');
+  // A picture that came as PGM goes back to PGM unless told otherwise.
+  const main = d.layers.find((l) => l.type === 'image');
+  const type = useSignal<PhotoType>(isPgmName(main?.type === 'image' ? getAsset(main.assetId)?.name ?? '' : '') ? PGM_TYPE : 'image/jpeg');
   const quality = useSignal(92);
   const scale = useSignal(100);
   const working = useSignal(false);
@@ -372,7 +372,7 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
   };
   const make = (as: PhotoType = type.peek()) => exportPhoto(as, quality.peek() / 100, scale.peek() / 100);
   const save = () => run(async () => {
-    const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[type.peek()];
+    const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', [PGM_TYPE]: 'pgm' }[type.peek()];
     const target = await chooseSaveTarget(title.peek() || 'pixlet', ext, type.peek());
     if (!target) return null;
     const blob = await make();
@@ -398,8 +398,9 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
     }>
       <Select label={t('格式', 'Format')} value={type.value} onChange={(v) => (type.value = v)} testId="export-format" options={[
         { value: 'image/jpeg', label: t('JPG（適合照片）', 'JPG (photos)') }, { value: 'image/png', label: t('PNG（無損、可透明）', 'PNG (lossless, transparency)') }, { value: 'image/webp', label: t('WebP（檔案較小）', 'WebP (smaller files)') },
+        { value: PGM_TYPE, label: t('PGM（無損灰階、地圖）', 'PGM (lossless greyscale, maps)') },
       ]} />
-      {type.value !== 'image/png' && <Slider label={t('品質', 'Quality')} value={quality.value} min={10} max={100} reset={92} onInput={(v) => (quality.value = v)} />}
+      {(type.value === 'image/jpeg' || type.value === 'image/webp') && <Slider label={t('品質', 'Quality')} value={quality.value} min={10} max={100} reset={92} onInput={(v) => (quality.value = v)} />}
       <Slider label={t('尺寸', 'Size')} value={scale.value} min={5} max={max} reset={100} unit="%" onInput={(v) => (scale.value = v)} />
       <p class="hint">{Math.round((d.width * scale.value) / 100)} × {Math.round((d.height * scale.value) / 100)} {t('像素', 'pixels')}</p>
     </Modal>

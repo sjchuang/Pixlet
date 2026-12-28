@@ -1,5 +1,10 @@
 import { t } from './i18n';
 
+/** For file dialogs. Systems rarely know .pgm as a picture, so it is named. */
+export const IMAGE_ACCEPT = 'image/*,.pgm';
+export const isPgmName = (name: string) => /\.pgm$/i.test(name);
+export const isPicture = (f: File) => f.type.startsWith('image/') || isPgmName(f.name);
+
 /* The File System Access API is Chromium-only, so its types are declared here. */
 interface PickerWindow {
   showSaveFilePicker?: (o: {

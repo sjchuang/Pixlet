@@ -11,7 +11,7 @@ import { renderStill, time } from './player';
 import { type Cue, parseSubtitles, toSrt } from './srt';
 import { type MediaFile, addAsset, copied, edit, editText, history, importFile, importing, selected, selectedId, title } from './store';
 
-export const MEDIA_ACCEPT = 'video/*,audio/*,image/*,.mkv,.avi,.flv,.wmv,.mov,.ts,.m4a,.flac';
+export const MEDIA_ACCEPT = 'video/*,audio/*,image/*,.pgm,.mkv,.avi,.flv,.wmv,.mov,.ts,.m4a,.flac';
 
 /** Imports one batch at a time; a second one is turned away until the first has finished. */
 export async function importFiles(files: MediaFile[], at: number | 'end' | null = 'end', trackId?: string): Promise<number> {

@@ -2,6 +2,7 @@ import { effect } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import { screen } from '../app-state';
 import { flushes, saveDraft } from '../lib/autosave';
+import { isPicture } from '../lib/files';
 import { t } from '../lib/i18n';
 import type { ProjectFile } from '../lib/project-file';
 import { PhotoEditor } from '../photo/PhotoEditor';
@@ -62,14 +63,14 @@ async function openDropped(files: File[]) {
   const project = files.find((f) => f.name.endsWith('.pixlet'));
   if (project) return openProjectFile(project);
   const named = files.map((f) => ({ blob: f as Blob, name: f.name }));
-  const allPictures = files.every((f) => f.type.startsWith('image/'));
+  const allPictures = files.every(isPicture);
   if (screen.peek() === 'video' || (screen.peek() === 'home' && !allPictures)) {
     if (screen.peek() === 'home') video.startNew();
     screen.value = 'video';
     await importFiles(named);
     return;
   }
-  const pictures = named.filter((_, i) => files[i].type.startsWith('image/'));
+  const pictures = named.filter((_, i) => isPicture(files[i]));
   if (!pictures.length) return notify(t('照片編輯器只能開啟圖片。', 'The photo editor only opens pictures.'), 'error');
   const errors = await photo.addPictures(pictures, screen.peek() === 'home');
   if (errors.length) notify(explain(errors[0]), 'error');

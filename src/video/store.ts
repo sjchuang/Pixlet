@@ -65,7 +65,7 @@ export const patchSelected = (patch: Partial<Clip>, key?: string) => {
 export const importing = signal<{ names: string[]; ratio: number | null } | null>(null);
 
 export type MediaFile = { blob: Blob; name: string };
-const IMAGE = /\.(png|jpe?g|webp|gif|bmp|avif|svg)$/i;
+const IMAGE = /\.(png|jpe?g|webp|gif|bmp|avif|svg|pgm)$/i;
 
 export async function importFile(f: MediaFile, onConvert?: (ratio: number) => void, abort?: AbortSignal): Promise<Asset> {
   const isImage = f.blob.type.startsWith('image/') || IMAGE.test(f.name);

@@ -2,7 +2,7 @@ import { useSignal } from '@preact/signals';
 import { ArrowLeft, ArrowRight, ImagePlus, X } from 'lucide-preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { type Asset, assetViews, importImage } from '../engine/assets';
-import { pickFiles } from '../lib/files';
+import { IMAGE_ACCEPT, pickFiles } from '../lib/files';
 import { t } from '../lib/i18n';
 import { Button, ColorField, Modal, Segmented, Select, Slider, explain, notify } from '../ui/kit';
 import { renderPhoto } from './render';
@@ -23,7 +23,7 @@ export function StitchDialog({ onClose }: { onClose: () => void }) {
   }, [pics.value, o.value]);
 
   const add = async () => {
-    for (const f of await pickFiles('image/*')) {
+    for (const f of await pickFiles(IMAGE_ACCEPT)) {
       try {
         const a = await importImage(f, f.name);
         pics.value = [...pics.peek(), a];
