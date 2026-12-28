@@ -47,16 +47,20 @@ const connect = async () => {
 };
 try {
   const { browser, page } = await until('the window opens', connect);
-  const offered = (version) => page.getByRole('banner').getByTestId('restart-update').filter({ hasText: version }).waitFor({ timeout: 60_000 }).catch(async (e) => {
+  const dialog = page.getByRole('dialog');
+  const button = dialog.getByTestId('restart-update');
+  const offered = (version) => button.filter({ hasText: version }).waitFor({ timeout: 60_000 }).catch(async (e) => {
     console.log('update status:', await page.getByTestId('update-status').innerText());
     throw e;
   });
+  // An earlier run may have left it on: the installed and the portable program share their settings.
+  await page.getByTestId('open-settings').click();
+  const beta = dialog.getByLabel('Beta Updates');
+  await beta.setChecked(false);
   await offered(/v99\.0\.0$/);
   console.log('ok   downloads the stable update and offers a restart');
-  await page.getByTestId('open-settings').click();
-  await page.getByRole('dialog').getByText('Beta Updates').click();
-  const button = page.getByRole('dialog').getByTestId('restart-update').filter({ hasText: 'v99.0.10 Beta' });
-  await button.waitFor({ timeout: 60_000 });
+  await beta.setChecked(true);
+  await offered('v99.0.10 Beta');
   await page.screenshot({ path: shot });
   console.log('ok   offers the newest beta once Beta Updates is on');
   await button.click().catch(() => {}); // The window may close before the click is answered.
