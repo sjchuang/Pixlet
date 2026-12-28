@@ -1,10 +1,15 @@
 name: PyPI
 
-# Runs when a release is published, and uploads the Python packages attached to it.
+# Uploads the Python packages attached to a release. The release job in ci.yml starts it.
 # PyPI has to trust this workflow first: see "Releasing" in CONTRIBUTING.md.
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to upload, such as v0.1.1
+        required: true
 
 permissions:
   contents: read
@@ -20,5 +25,6 @@ jobs:
       - name: Download the packages
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download "${{ github.event.release.tag_name }}" --repo "$GITHUB_REPOSITORY" --pattern '*.whl' --dir dist
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.whl' --dir dist
       - uses: pypa/gh-action-pypi-publish@release/v1

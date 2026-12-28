@@ -7,7 +7,8 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # On main, a run may be in the middle of publishing a release.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -43,3 +44,42 @@ jobs:
 
   desktop:
     uses: ./.github/workflows/desktop.yml
+
+  # Publishes the version in package.json once everything above has passed, unless it is out already.
+  # Versions other than x.y.0 are betas: GitHub marks them as pre-releases, so "latest" stays the stable one.
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, desktop]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Is this version new?
+        id: version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tags=$(git ls-remote --tags origin "refs/tags/v$version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "new=$([ -z "$tags" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        if: steps.version.outputs.new == 'true'
+        with:
+          name: pixlet-windows
+          path: release
+      - name: Publish the release
+        if: steps.version.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          awk -v v="$VERSION" 'index($0, "## [" v "]") == 1 {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md || { echo "::error::CHANGELOG.md has no section for $VERSION"; exit 1; }
+          case "$VERSION" in
+            *.0) kind=() ;;
+            *) kind=(--prerelease) ;;
+          esac
+          gh release create "v$VERSION" --target "$GITHUB_SHA" "${kind[@]}" --title "Pixlet v$VERSION${kind:+ Beta}" --notes-file notes.md release/*
+          # A release made by a workflow does not start other workflows by itself.
+          gh workflow run pypi.yml --ref main -f "tag=v$VERSION"
