@@ -1,4 +1,4 @@
-Pixlet 0.1.1 includes the software below.
+Pixlet 0.1.2 includes the software below.
 
 FFmpeg runs as a WebAssembly program (@ffmpeg/core) built with x264 and other libraries, under
 GPL-2.0-or-later. Its complete source and build scripts are at

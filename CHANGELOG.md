@@ -4,11 +4,17 @@ Stable versions are x.y.0. Any other last number is a beta on the way to the nex
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-28
+
 **Photo editor**
 
 - **Polygon** tool (`G`): click each corner, hold Shift for horizontal, vertical or 45° edges, and click the first corner or press Enter to finish; drag a finished polygon's corners to reshape it
 - Crop a single picture without cropping the canvas: double-click it, or use **Crop this picture**. What is cut away can be brought back later
 - Edges snap to the canvas and to other layers while cropping and resizing, with a line showing where; hold Alt to turn that off
+
+**Installing**
+
+- The one-line install gives the newest version, betas included
 
 ## [0.1.1] - 2026-12-28
 

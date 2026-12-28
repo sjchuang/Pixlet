@@ -1,6 +1,6 @@
 [package]
 name = "pixlet"
-version = "0.1.1"
+version = "0.1.2"
 description = "A lightweight, open-source editor for photos and videos."
 authors = ["Pixlet contributors"]
 license = "GPL-3.0-or-later"
