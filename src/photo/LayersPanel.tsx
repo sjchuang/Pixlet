@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, Copy, Droplets, Eye, EyeOff, FlipHorizontal2, F
 import { assetViews } from '../engine/assets';
 import { t } from '../lib/i18n';
 import { Button, explain, notify } from '../ui/kit';
+import { finishLayerCrop } from './crop';
 import type { Layer } from './model';
 import { moveLayer, patchLayer, removeLayer } from './ops';
 import { edit, history, isMoving, mergeDown, selectedId, tool } from './store';
@@ -48,7 +49,7 @@ export function LayersPanel({ onDuplicate }: { onDuplicate: (id: string) => void
             onDragOver={(e) => { if (dragging.peek()) { e.preventDefault(); over.value = l.id; } }}
             onDragEnd={() => (dragging.value = over.value = null)}
             onDrop={(e) => { e.preventDefault(); e.stopPropagation(); drop(l.id); }}
-            onClick={() => { selectedId.value = l.id; tool.value = 'select'; }} onDblClick={() => (renaming.value = l.id)}>
+            onClick={() => { finishLayerCrop(); selectedId.value = l.id; tool.value = 'select'; }} onDblClick={() => (renaming.value = l.id)}>
             <span class="thumb"><Thumb l={l} /></span>
             {renaming.value === l.id ? (
               <input autoFocus value={l.name} aria-label={t('圖層名稱', 'Layer name')}

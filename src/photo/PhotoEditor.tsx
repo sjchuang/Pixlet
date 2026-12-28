@@ -20,9 +20,10 @@ import { addToVideo } from '../video/bridge';
 import { animation, exportAnimation, showAt } from './animation';
 import { LayersPanel } from './LayersPanel';
 import { StitchDialog } from './StitchDialog';
-import { Stage, finishPolygon, removeCorner, setCrop, startCrop } from './Stage';
+import { applyCrop, cropFrame, croppingLayer, finishLayerCrop, setCrop, startCrop, startLayerCrop } from './crop';
+import { Stage, finishPolygon, removeCorner } from './Stage';
 import { BLEND_MODES, type Blend, type Layer } from './model';
-import { cropDoc, duplicateLayer, flipAll, hasInside, patchLayer, removeLayer, resizeCanvas, resizeDoc, rotateDoc90, shownLayers, storedBox, straightenDoc, toggleFlip, withTextStyle } from './ops';
+import { duplicateLayer, flipAll, hasInside, patchLayer, removeLayer, resizeCanvas, resizeDoc, rotateDoc90, shownLayers, storedBox, toggleFlip, withTextStyle } from './ops';
 import { type StillType, type Tool, addPictures, clock, edit, editingText, exportPhoto, fitRequest, history, look, patchSelected, playing, polygon, selected, selectedId, title, tool } from './store';
 import { cropState, view } from './view';
 
@@ -51,17 +52,10 @@ export async function choosePictures(asNew = false) {
 const pick = (id: Tool) => {
   if (id === 'polygon' && polygon.peek()) return;
   finishPolygon();
+  finishLayerCrop();
   if (id === 'crop') startCrop();
   else tool.value = id;
 };
-
-export function applyCrop() {
-  const c = cropState.peek();
-  if (!c) return;
-  edit((d) => cropDoc(straightenDoc(d, c.angle), c.rect));
-  tool.value = 'select';
-  fitRequest.value++;
-}
 
 export function PhotoEditor() {
   const dialog = useSignal<'export' | 'resize' | 'stitch' | null>(null);
@@ -88,7 +82,13 @@ export function PhotoEditor() {
         else if (k === '0') { e.preventDefault(); fitRequest.value++; }
         return;
       }
-      if (e.key === 'Enter' && tool.peek() === 'crop') return applyCrop();
+      // Not also a press of whichever button was clicked last.
+      if (e.key === 'Enter' && tool.peek() === 'crop') { e.preventDefault(); return applyCrop(); }
+      if (croppingLayer()) {
+        // Back to the picture as it was. Keys that move or delete layers wait until the crop is done.
+        if (e.key === 'Escape') { tool.value = 'select'; return; }
+        if (/^(Delete|Backspace|Arrow.*)$/.test(e.key)) return;
+      }
       if (e.key === 'Escape') { tool.value = 'select'; selectedId.value = null; return; }
       if ((e.key === 'Delete' || e.key === 'Backspace') && id) { e.preventDefault(); edit((d) => removeLayer(d, id)); return; }
       const arrow = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];
@@ -248,18 +248,19 @@ function PicturePanel({ onResize }: { onResize: () => void }) {
 
 function CropPanel() {
   const c = cropState.value;
-  if (!c) return null;
-  const d = history.value!;
+  const f = cropFrame(history.value!);
+  if (!c || !f) return null;
   const ratios: { label: string; v: number | null }[] = [
-    { label: t('自由', 'Free'), v: null }, { label: t('原始', 'Original'), v: d.width / d.height }, { label: '1:1', v: 1 }, { label: '4:3', v: 4 / 3 }, { label: '3:4', v: 3 / 4 },
+    { label: t('自由', 'Free'), v: null }, { label: t('原始', 'Original'), v: f.w / f.h }, { label: '1:1', v: 1 }, { label: '4:3', v: 4 / 3 }, { label: '3:4', v: 3 / 4 },
     { label: '3:2', v: 3 / 2 }, { label: '2:3', v: 2 / 3 }, { label: '16:9', v: 16 / 9 }, { label: '9:16', v: 9 / 16 }, { label: '4:5', v: 4 / 5 },
   ];
   return (
-    <Section title={t('裁切', 'Crop')}>
+    <Section title={c.layer ? t('裁切這張圖片', 'Crop this picture') : t('裁切', 'Crop')}>
       <div class="chips">
         {ratios.map((r) => <button type="button" key={r.label} class={c.aspect === r.v ? 'on' : ''} onClick={() => setCrop({ aspect: r.v })}>{r.label}</button>)}
       </div>
-      <Slider label={t('拉直', 'Straighten')} value={c.angle} min={-45} max={45} step={0.5} unit="°" onInput={(angle) => setCrop({ angle })} testId="straighten" />
+      {!c.layer && <Slider label={t('拉直', 'Straighten')} value={c.angle} min={-45} max={45} step={0.5} unit="°" onInput={(angle) => setCrop({ angle })} testId="straighten" />}
+      <p class="hint">{t('靠近邊線時會自動貼齊，按住 Alt 可暫時關閉。', 'Edges snap to lines nearby. Hold Alt to turn that off.')}</p>
       <div class="row even">
         <Button onClick={() => (tool.value = 'select')}>{t('取消', 'Cancel')}</Button>
         <Button variant="primary" onClick={applyCrop} testId="apply-crop">{t('套用', 'Apply')}</Button>
@@ -350,6 +351,7 @@ function LayerProps({ layer: l }: { layer: Layer }) {
         )}
         {l.type === 'image' && <Slider label={t('圓角', 'Corner radius')} value={l.radius} min={0} max={Math.round(Math.min(l.w, l.h) / 2)} onInput={(radius) => patchSelected({ radius }, 'radius')} />}
         <Slider label={t('旋轉', 'Rotation')} value={shown.rot} min={-180} max={180} step={0.5} unit="°" onInput={(rot) => place({ rot }, 'rot')} />
+        {l.type === 'image' && <Button icon={Crop} disabled={l.locked || !l.visible} title={t('也可以在圖片上按兩下', 'Or double-click the picture')} onClick={() => startLayerCrop(l.id)} testId="crop-layer">{t('裁切這張圖片', 'Crop this picture')}</Button>}
         <div class="row even">
           <Button icon={FlipVertical2} title={t('水平翻轉圖層', 'Flip layer horizontally')} onClick={() => patchSelected({ flipX: !l.flipX })} />
           <Button icon={FlipHorizontal2} title={t('垂直翻轉圖層', 'Flip layer vertically')} onClick={() => patchSelected({ flipY: !l.flipY })} />

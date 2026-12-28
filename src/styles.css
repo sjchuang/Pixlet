@@ -159,15 +159,17 @@ h3 { font-size: 12px; font-weight: 600; }
 .gizmo .edge.closing { stroke-dasharray: 4 4; }
 .gizmo .handle.closing { fill: var(--accent); }
 .gizmo .guide { stroke: #ff5fa2; stroke-width: 1; }
-.crop-clip { position: absolute; inset: 0; overflow: visible; clip-path: inset(-14px); }
-.crop { position: absolute; cursor: move; box-shadow: 0 0 0 9999px rgba(8, 9, 10, .62); outline: 1.5px solid #fff; }
+.crop-frame { position: absolute; pointer-events: none; }
+.crop-frame.one { outline: 1px dashed rgba(255, 255, 255, .6); }
+.crop-shade { position: absolute; inset: 0; overflow: hidden; }
+.crop-shade div { position: absolute; box-shadow: 0 0 0 9999px rgba(8, 9, 10, .62); }
+.crop { position: absolute; cursor: move; pointer-events: auto; outline: 1.5px solid #fff; }
 .crop i { position: absolute; background: rgba(255, 255, 255, .35); pointer-events: none; }
 .crop i.v { top: 0; bottom: 0; width: 1px; } .crop i.h { left: 0; right: 0; height: 1px; }
 .crop i.v.a { left: 33.33%; } .crop i.v.b { left: 66.66%; } .crop i.h.a { top: 33.33%; } .crop i.h.b { top: 66.66%; }
 .crop b { position: absolute; width: 14px; height: 14px; margin: -7px; border-radius: 3px; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
 .crop b.nw, .crop b.w, .crop b.sw { left: 0; } .crop b.ne, .crop b.e, .crop b.se { left: 100%; } .crop b.n, .crop b.s { left: 50%; }
 .crop b.nw, .crop b.n, .crop b.ne { top: 0; } .crop b.sw, .crop b.s, .crop b.se { top: 100%; } .crop b.w, .crop b.e { top: 50%; }
-.crop b.nw, .crop b.se { cursor: nwse-resize; } .crop b.ne, .crop b.sw { cursor: nesw-resize; } .crop b.n, .crop b.s { cursor: ns-resize; } .crop b.w, .crop b.e { cursor: ew-resize; }
 .crop-size { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 2px 8px; border-radius: 5px; background: rgba(0, 0, 0, .7); font-size: 12px; white-space: nowrap; pointer-events: none; }
 .stagebars { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 8px; }
 .zoombar { display: flex; align-items: center; padding: 3px; border-radius: 10px; background: rgba(22, 24, 27, .94); border: 1px solid var(--line); }

@@ -316,3 +316,68 @@ test('saves a project file, reopens it, and restores drafts after a reload', asy
   await expect(page.getByTestId('layer-row')).toHaveCount(2);
   near(await pixel(canvas, 0.8, 0.8), [42, 111, 143], 12);
 });
+
+test('crops one picture on its own and snaps to edges', async ({ page }) => {
+  const canvas = page.getByTestId('photo-canvas');
+  const rows = page.getByTestId('layer-row');
+  const crop = page.getByTestId('crop-box');
+  const doubleClick = async (fx: number, fy: number) => { const p = await at(canvas, fx, fy); await page.mouse.dblclick(p.x, p.y); };
+  const handle = (name: string) => at(page.locator(`[data-handle=${name}]`), 0.5, 0.5);
+
+  // A lone picture that fills the canvas is cropped together with it.
+  await doubleClick(0.5, 0.5);
+  await expect(page.getByTestId('straighten')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // A second picture on top: 1200 × 800 canvas, so x = 0.5 is 600.
+  await choose(page, page.getByTestId('add-image'), ['photo.png']);
+  await expect(rows).toHaveCount(2);
+  const edge = await at(canvas, 0.5, 0.5);
+
+  // Resizing stops at the centre line although the pointer is a little off.
+  await drag(page, await handle('se'), { x: edge.x + 4, y: edge.y + 3 });
+  const body = page.locator('.gizmo .body');
+  await expect.poll(async () => { const b = (await body.boundingBox())!; return Math.abs(b.x + b.width - edge.x); }).toBeLessThan(1.6);
+  // With Alt it goes where the pointer goes.
+  await page.keyboard.down('Alt');
+  await drag(page, await handle('se'), { x: edge.x + 4, y: edge.y + 3 });
+  await page.keyboard.up('Alt');
+  expect((await handle('se')).x - edge.x).toBeGreaterThan(2);
+  await page.getByTestId('undo').click();
+
+  // Cropping it leaves the canvas and the picture beneath alone.
+  await rows.last().getByRole('button', { name: '隱藏' }).click();
+  await doubleClick(0.25, 0.25);
+  await expect(crop).toBeVisible();
+  await expect(page.getByTestId('straighten')).toHaveCount(0);
+  const from = await handle('e');
+  const quarter = await at(canvas, 0.25, 0.25);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(quarter.x, from.y, { steps: 5 });
+  await page.mouse.up();
+  await page.keyboard.press('Enter');
+  await expect(crop).toHaveCount(0);
+  await expect.poll(async () => (await pixel(canvas, 0.2, 0.25))[3]).toBe(255);
+  await expect.poll(async () => (await pixel(canvas, 0.3, 0.25))[3]).toBe(0);
+
+  // The rest is still there: crop again, back to all of it, and finish by clicking outside.
+  await doubleClick(0.1, 0.25);
+  await expect.poll(async () => (await pixel(canvas, 0.3, 0.25))[3]).toBe(255);
+  // Snaps to the canvas centre line, which is also where the whole picture ends.
+  await drag(page, await handle('e'), { x: edge.x - 4, y: from.y });
+  await expect(page.locator('.gizmo .guide')).toHaveCount(0);
+  const outside = await at(canvas, 0.8, 0.8);
+  await page.mouse.click(outside.x, outside.y);
+  await expect(crop).toHaveCount(0);
+  await expect.poll(async () => (await pixel(canvas, 0.49, 0.25))[3]).toBe(255);
+  await expect.poll(async () => (await pixel(canvas, 0.51, 0.25))[3]).toBe(0);
+
+  // Escape changes nothing.
+  await page.getByTestId('crop-layer').click();
+  await drag(page, await handle('s'), await at(canvas, 0.25, 0.2));
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await pixel(canvas, 0.25, 0.45))[3]).toBe(255);
+  await page.keyboard.press('Escape');
+  await expect(size(page)).toHaveText('1200 × 800');
+});

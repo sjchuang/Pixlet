@@ -1,7 +1,7 @@
 import { type Asset } from '../engine/assets';
 import { NEUTRAL } from '../engine/color';
 import { DEFAULT_TEXT, type TextStyle, layoutText } from '../engine/text';
-import { type Box, type Rect, normDeg, rotatePoint } from '../lib/geometry';
+import { type Box, type Rect, type SnapLines, boundsOf, normDeg, placeRect, rotatePoint } from '../lib/geometry';
 import { t } from '../lib/i18n';
 import { uid } from '../lib/util';
 import type { DrawnLayer, EffectLayer, FlipLayer, ImageLayer, Layer, PhotoDoc, ShapeKind, ShapeLayer, TextLayer } from './model';
@@ -172,6 +172,50 @@ export function applyFlip(d: PhotoDoc, id: string): PhotoDoc {
   if (f?.type !== 'flip') return d;
   // Another flip beneath keeps mirroring what is under it, across a line that has itself been mirrored.
   return { ...d, layers: [...d.layers.slice(0, i).map((l) => (l.type === 'flip' ? { ...mirror(l, f), flipX: l.flipX, flipY: l.flipY } : mirror(l, f))), ...d.layers.slice(i + 1)] };
+}
+
+/* ---- one picture ---- */
+
+type Size = { width: number; height: number };
+
+/** The whole of the source picture as it would lie on the canvas, and the part of it that shows, measured from its top left corner. Takes a layer as it appears. */
+export function uncropped(l: ImageLayer, source: Size): { frame: Box; rect: Rect } {
+  const kx = l.w / l.src.w;
+  const ky = l.h / l.src.h;
+  const x = (l.flipX ? source.width - l.src.x - l.src.w : l.src.x) * kx;
+  const y = (l.flipY ? source.height - l.src.y - l.src.h : l.src.y) * ky;
+  const [w, h] = [source.width * kx, source.height * ky];
+  return { frame: placeRect({ x: -x, y: -y, w, h }, l), rect: { x, y, w: l.w, h: l.h } };
+}
+
+/** Shows another part of a picture, leaving what shows where it is. `rect` is measured as in `uncropped`, and so is the result: as it appears. */
+export function cropPicture(l: ImageLayer, source: Size, rect: Rect): Box & Pick<ImageLayer, 'src'> {
+  const { frame } = uncropped(l, source);
+  const kx = l.w / l.src.w;
+  const ky = l.h / l.src.h;
+  let [x0, y0, x1, y1] = [rect.x / kx, rect.y / ky, (rect.x + rect.w) / kx, (rect.y + rect.h) / ky];
+  const whole = (v: number) => Math.abs(v - Math.round(v)) < 1e-3;
+  const corner = placeRect({ x: 0, y: 0, w: 0, h: 0 }, frame);
+  // A picture lying pixel on pixel is cut between pixels, so none of them gets blended.
+  if (l.rot % 90 === 0 && Math.abs(kx - 1) < 1e-6 && Math.abs(ky - 1) < 1e-6 && whole(corner.cx) && whole(corner.cy)) [x0, y0, x1, y1] = [x0, y0, x1, y1].map(Math.round);
+  const w = Math.max(1, x1 - x0);
+  const h = Math.max(1, y1 - y0);
+  return {
+    ...placeRect({ x: x0 * kx, y: y0 * ky, w: w * kx, h: h * ky }, frame),
+    src: { x: l.flipX ? source.width - x0 - w : x0, y: l.flipY ? source.height - y0 - h : y0, w, h },
+  };
+}
+
+/** The edges and centre of the canvas and the edges of every upright layer in view, to line up `except` with. */
+export function snapLines(d: PhotoDoc, except?: string): SnapLines {
+  const lines: SnapLines = { x: [0, d.width / 2, d.width], y: [0, d.height / 2, d.height] };
+  for (const l of shownLayers(d)) {
+    if (!l.visible || l.id === except || Math.abs(l.rot - Math.round(l.rot / 90) * 90) > 0.01) continue;
+    const r = boundsOf(l);
+    lines.x.push(r.x, r.x + r.w);
+    lines.y.push(r.y, r.y + r.h);
+  }
+  return lines;
 }
 
 /* ---- whole picture ---- */

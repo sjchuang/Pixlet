@@ -1,13 +1,14 @@
-import { signal, useComputed, useSignal, useSignalEffect } from '@preact/signals';
-import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { signal, untracked, useComputed, useSignal, useSignalEffect } from '@preact/signals';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { backendEpoch } from '../engine/gpu';
-import { type Handle, type Rect, fitAspect, hitBox, inscribedRect, resizeRect, snapEdge } from '../lib/geometry';
+import { type Handle, NO_GUIDES, type Rect, boundsOf, hitBox, localLines, resizeRect, rotatePoint, snapEdge, snapRect, snapRectMove } from '../lib/geometry';
 import { t } from '../lib/i18n';
 import { clamp, dragGesture, isTyping, px } from '../lib/util';
-import { Gizmo } from '../ui/Gizmo';
+import { Gizmo, GuideLines, SNAP_REACH, resizeCursor } from '../ui/Gizmo';
 import { frameTick } from './animation';
+import { cropByDoubleClick, cropFrame, cropPreview, croppingLayer, finishLayerCrop, startLayerCrop } from './crop';
 import type { Layer, ShapeLayer } from './model';
-import { addLayer, effectLayer, isLine, lineBox, moveCorner, pointsLayer, polygonCorners, scaleLayer, shapeLayer, shownLayers, storedBox, straightenDoc, textLayer } from './ops';
+import { addLayer, effectLayer, isLine, lineBox, moveCorner, pointsLayer, polygonCorners, scaleLayer, shapeLayer, shownLayers, snapLines, storedBox, textLayer } from './ops';
 import { renderPhoto } from './render';
 import { edit, editingText, fitRequest, history, look, polygon, selected, selectedId, tool } from './store';
 import { cropState, view } from './view';
@@ -26,8 +27,7 @@ export function Stage() {
   const shown = useComputed(() => {
     const d = history.value;
     if (!d) return null;
-    const angle = tool.value === 'crop' ? cropState.value?.angle ?? 0 : 0;
-    const base = angle ? straightenDoc(d, angle) : d;
+    const base = tool.value === 'crop' ? cropPreview(d) : d;
     return draft.value ? addLayer(base, draft.value) : base;
   });
 
@@ -35,8 +35,15 @@ export function Stage() {
     const d = history.peek();
     const { w, h } = size.peek();
     if (!d || !w || !h) return;
-    const zoom = clamp(Math.min((w - MARGIN * 2) / d.width, (h - MARGIN * 2) / d.height, 1), 0.01, 32);
-    view.value = { zoom, x: (w - d.width * zoom) / 2, y: (h - d.height * zoom) / 2, fitted: true };
+    // A picture being cropped can reach past the canvas, and all its handles must be in reach.
+    const frame = tool.peek() === 'crop' ? untracked(() => cropFrame(d)) : null;
+    const b = frame && boundsOf(frame);
+    const x0 = Math.min(0, b?.x ?? 0);
+    const y0 = Math.min(0, b?.y ?? 0);
+    const aw = Math.max(d.width, b ? b.x + b.w : 0) - x0;
+    const ah = Math.max(d.height, b ? b.y + b.h : 0) - y0;
+    const zoom = clamp(Math.min((w - MARGIN * 2) / aw, (h - MARGIN * 2) / ah, 1), 0.01, 32);
+    view.value = { zoom, x: (w - aw * zoom) / 2 - x0 * zoom, y: (h - ah * zoom) / 2 - y0 * zoom, fitted: true };
   };
 
   useLayoutEffect(() => {
@@ -52,10 +59,21 @@ export function Stage() {
     void size.value;
     fit();
   });
+  const cropping = croppingLayer();
   // Cropping or rotating changes the document's size; refit unless the user has zoomed.
   useEffect(() => {
     if (view.peek().fitted) fit();
-  }, [doc?.width, doc?.height]);
+  }, [doc?.width, doc?.height, cropping]);
+  // Undo and the layer list stay in reach while a picture is cropped, so it can change or go away.
+  useEffect(() => {
+    if (!cropping) return;
+    if (doc && cropFrame(doc)) startLayerCrop(cropping);
+    else tool.value = 'select';
+  }, [doc]);
+  useSignalEffect(() => {
+    const id = croppingLayer();
+    if (id && selectedId.value !== id) finishLayerCrop();
+  });
 
   useSignalEffect(() => {
     const d = shown.value;
@@ -106,7 +124,7 @@ export function Stage() {
   // Placed as it appears, which differs from what is stored when a flip lies above it.
   const sel = shownLayers(doc).find((l) => l.id === selected.value?.id);
 
-  const toDoc = (e: PointerEvent): [number, number] => {
+  const toDoc = (e: MouseEvent): [number, number] => {
     const r = host.current!.getBoundingClientRect();
     const v = view.peek();
     return [(e.clientX - r.left - v.x) / v.zoom, (e.clientY - r.top - v.y) / v.zoom];
@@ -118,8 +136,13 @@ export function Stage() {
       dragGesture(e, (dx, dy) => (view.value = { ...v, x: v.x + dx, y: v.y + dy, fitted: false }));
       return;
     }
-    if (e.button !== 0 || active === 'crop') return;
+    if (e.button !== 0) return;
     const [dx, dy] = toDoc(e);
+    if (active === 'crop') {
+      const frame = cropFrame(doc);
+      if (frame && !hitBox(frame, dx, dy)) finishLayerCrop();
+      return;
+    }
     if (active === 'select') return selectAt(e, dx, dy);
     if (active === 'text') {
       const l = textLayer(doc, t('輸入文字', 'Your text'), { x: dx, y: dy });
@@ -131,6 +154,12 @@ export function Stage() {
     }
     if (active === 'polygon') return cornerAt(e, [dx, dy]);
     drawAt(e, dx, dy);
+  };
+
+  const doubleClick = (e: MouseEvent) => {
+    // The first click has selected the picture by now.
+    if (active !== 'select' || sel?.type !== 'image' || sel.locked || !sel.visible || panning.peek()) return;
+    if (hitBox(sel, ...toDoc(e))) cropByDoubleClick(sel);
   };
 
   const selectAt = (e: PointerEvent, x0: number, y0: number) => {
@@ -217,14 +246,14 @@ export function Stage() {
   };
 
   return (
-    <div class={`stage tool-${active} ${panning.value ? 'panning' : ''}`} ref={host} onPointerDown={down}
+    <div class={`stage tool-${active} ${panning.value ? 'panning' : ''}`} ref={host} onPointerDown={down} onDblClick={doubleClick}
       onPointerMove={(e) => active === 'polygon' && (pointer.value = { at: toDoc(e), shift: e.shiftKey })} data-testid="stage">
       <div class="paper" style={{ transform: `translate(${x}px, ${y}px)`, ...px({ width: doc.width * zoom, height: doc.height * zoom }) }}>
         <canvas ref={canvas} data-testid="photo-canvas" class={zoom >= 3 ? 'pixelated' : ''} />
         {active === 'select' && sel && !sel.locked && sel.visible && !panning.value && (
           <Gizmo box={sel} zoom={zoom} frame={{ w: doc.width, h: doc.height }} line={isLine(sel)} pad={sel.type === 'shape' && sel.shape === 'polygon' ? 14 : 0}
             keepAspect={sel.type === 'image' || sel.type === 'text'} edges={sel.type !== 'text' && sel.type !== 'image'}
-            onChange={change} onEnd={endGesture} onDoubleClick={() => sel.type === 'text' && (editingText.value = sel.id)} />
+            snapTo={() => snapLines(history.peek()!, sel.id)} onChange={change} onEnd={endGesture} onDoubleClick={() => sel.type === 'text' && (editingText.value = sel.id)} />
         )}
         {active === 'select' && sel?.type === 'shape' && sel.shape === 'polygon' && !sel.locked && sel.visible && !panning.value && <PolygonCorners layer={sel} zoom={zoom} />}
         {active === 'polygon' && <PolygonOverlay zoom={zoom} />}
@@ -335,42 +364,43 @@ function PolygonCorners({ layer, zoom }: { layer: ShapeLayer; zoom: number }) {
 const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 
 function CropOverlay({ zoom }: { zoom: number }) {
+  const [guides, setGuides] = useState(NO_GUIDES);
   const d = history.value!;
   const c = cropState.value;
-  if (!c) return null;
-  const bounds = { w: d.width, h: d.height };
-  const set = (rect: Rect) => (cropState.value = { ...cropState.peek()!, rect });
+  const frame = cropFrame(d);
+  if (!c || !frame) return null;
   const start = (h: Handle | null) => (e: PointerEvent) => {
     if (e.button !== 0) return;
     e.stopPropagation();
     const r = c.rect;
-    dragGesture(e, (dx, dy) =>
-      set(h ? resizeRect(r, h, dx / zoom, dy / zoom, bounds, c.aspect)
-        : { ...r, x: clamp(r.x + dx / zoom, 0, bounds.w - r.w), y: clamp(r.y + dy / zoom, 0, bounds.h - r.h) }));
+    const lines = localLines(snapLines(cropPreview(d), c.layer ?? undefined), frame);
+    // A picture's own edges hold too, whichever way it is turned.
+    lines.x.push({ at: 0 }, { at: frame.w });
+    lines.y.push({ at: 0 }, { at: frame.h });
+    dragGesture(e, (sx, sy, ev) => {
+      const [dx, dy] = rotatePoint(sx / zoom, sy / zoom, -frame.rot);
+      const min = Math.min(8, frame.w, frame.h);
+      const rect = h ? resizeRect(r, h, dx, dy, frame, c.aspect, min)
+        : { ...r, x: clamp(r.x + dx, 0, frame.w - r.w), y: clamp(r.y + dy, 0, frame.h - r.h) };
+      const s = ev.altKey ? { rect, guides: NO_GUIDES }
+        : h ? snapRect(rect, h, lines, SNAP_REACH / zoom, { aspect: !!c.aspect, bounds: frame, min })
+          : snapRectMove(rect, lines, SNAP_REACH / zoom, frame);
+      cropState.value = { ...cropState.peek()!, rect: s.rect };
+      setGuides(s.guides);
+    }, () => setGuides(NO_GUIDES));
   };
   const s = px({ left: c.rect.x * zoom, top: c.rect.y * zoom, width: c.rect.w * zoom, height: c.rect.h * zoom });
   return (
-    <div class="crop-clip">
-      <div class="crop" style={s} onPointerDown={start(null)} data-testid="crop-box">
-        <i class="v a" /><i class="v b" /><i class="h a" /><i class="h b" />
-        {HANDLES.map((h) => <b key={h} class={h} onPointerDown={start(h)} data-handle={h} />)}
-        <span class="crop-size">{Math.round(c.rect.w)} × {Math.round(c.rect.h)}</span>
+    <>
+      <div class={`crop-frame ${c.layer ? 'one' : ''}`} style={{ ...px({ left: (frame.cx - frame.w / 2) * zoom, top: (frame.cy - frame.h / 2) * zoom, width: frame.w * zoom, height: frame.h * zoom }), transform: `rotate(${frame.rot}deg)` }}>
+        <div class="crop-shade"><div style={s} /></div>
+        <div class="crop" style={s} onPointerDown={start(null)} data-testid="crop-box">
+          <i class="v a" /><i class="v b" /><i class="h a" /><i class="h b" />
+          {HANDLES.map((h) => <b key={h} class={h} style={{ cursor: resizeCursor(h, frame.rot) }} onPointerDown={start(h)} data-handle={h} />)}
+          <span class="crop-size">{Math.round(c.rect.w)} × {Math.round(c.rect.h)}</span>
+        </div>
       </div>
-    </div>
+      <svg class="gizmo" aria-hidden="true"><GuideLines guides={guides} zoom={zoom} frame={{ w: d.width, h: d.height }} /></svg>
+    </>
   );
-}
-
-export function startCrop() {
-  const d = history.peek();
-  if (!d) return;
-  cropState.value = { rect: { x: 0, y: 0, w: d.width, h: d.height }, angle: 0, aspect: null };
-  selectedId.value = null;
-  tool.value = 'crop';
-}
-export function setCrop(patch: { angle?: number; aspect?: number | null }) {
-  const d = history.peek()!;
-  const c = { ...cropState.peek()!, ...patch };
-  // Straightening tilts the picture, so keep the frame clear of the empty corners.
-  const area = c.angle ? inscribedRect(d.width, d.height, c.angle, c.aspect ?? d.width / d.height) : fitAspect(d.width, d.height, c.aspect);
-  cropState.value = { ...c, rect: { x: (d.width - area.w) / 2, y: (d.height - area.h) / 2, w: area.w, h: area.h } };
 }
