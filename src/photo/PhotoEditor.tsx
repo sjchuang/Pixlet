@@ -1,7 +1,7 @@
 import { useSignal } from '@preact/signals';
 import {
   ArrowUpRight, Circle, Copy, Crop, Droplets, FlipHorizontal2, FlipVertical2, Grid3x3, ImagePlus, LayoutGrid, Maximize, Minus,
-  MousePointer2, Pause, Pen, Play, Plus, RotateCcw, RotateCw, Scaling, Send, Square, Type, type LucideIcon,
+  MousePointer2, Pause, Pen, Pentagon, Play, Plus, RotateCcw, RotateCw, Scaling, Send, Square, Type, type LucideIcon,
 } from 'lucide-preact';
 import { useEffect, useLayoutEffect } from 'preact/hooks';
 import { screen } from '../app-state';
@@ -20,10 +20,10 @@ import { addToVideo } from '../video/bridge';
 import { animation, exportAnimation, showAt } from './animation';
 import { LayersPanel } from './LayersPanel';
 import { StitchDialog } from './StitchDialog';
-import { Stage, setCrop, startCrop } from './Stage';
+import { Stage, finishPolygon, removeCorner, setCrop, startCrop } from './Stage';
 import { BLEND_MODES, type Blend, type Layer } from './model';
-import { cropDoc, duplicateLayer, flipAll, patchLayer, removeLayer, resizeCanvas, resizeDoc, rotateDoc90, shownLayers, storedBox, straightenDoc, toggleFlip, withTextStyle } from './ops';
-import { type StillType, type Tool, addPictures, clock, edit, editingText, exportPhoto, fitRequest, history, look, patchSelected, playing, selected, selectedId, title, tool } from './store';
+import { cropDoc, duplicateLayer, flipAll, hasInside, patchLayer, removeLayer, resizeCanvas, resizeDoc, rotateDoc90, shownLayers, storedBox, straightenDoc, toggleFlip, withTextStyle } from './ops';
+import { type StillType, type Tool, addPictures, clock, edit, editingText, exportPhoto, fitRequest, history, look, patchSelected, playing, polygon, selected, selectedId, title, tool } from './store';
 import { cropState, view } from './view';
 
 const TOOLS: { id: Tool; icon: LucideIcon; zh: string; en: string; key: string; gap?: boolean }[] = [
@@ -34,6 +34,7 @@ const TOOLS: { id: Tool; icon: LucideIcon; zh: string; en: string; key: string; 
   { id: 'line', icon: Minus, zh: '線條', en: 'Line', key: 'L' },
   { id: 'rect', icon: Square, zh: '矩形', en: 'Rectangle', key: 'R' },
   { id: 'ellipse', icon: Circle, zh: '橢圓', en: 'Ellipse', key: 'O' },
+  { id: 'polygon', icon: Pentagon, zh: '多邊形', en: 'Polygon', key: 'G' },
   { id: 'pen', icon: Pen, zh: '畫筆', en: 'Pen', key: 'P' },
   { id: 'mosaic', icon: Grid3x3, zh: '馬賽克', en: 'Mosaic', key: 'M', gap: true },
   { id: 'blur', icon: Droplets, zh: '模糊', en: 'Blur', key: 'B' },
@@ -47,7 +48,12 @@ export async function choosePictures(asNew = false) {
   return errors.length < files.length;
 }
 
-const pick = (id: Tool) => (id === 'crop' ? startCrop() : (tool.value = id));
+const pick = (id: Tool) => {
+  if (id === 'polygon' && polygon.peek()) return;
+  finishPolygon();
+  if (id === 'crop') startCrop();
+  else tool.value = id;
+};
 
 export function applyCrop() {
   const c = cropState.peek();
@@ -69,6 +75,11 @@ export function PhotoEditor() {
       if (mod && k === 's') { e.preventDefault(); void saveProjectFile('photo'); return; }
       if (mod && k === 'e') { e.preventDefault(); if (history.peek()) dialog.value = 'export'; return; }
       if (isTyping(e)) return;
+      if (polygon.peek()) {
+        if (e.key === 'Enter') { e.preventDefault(); return finishPolygon(); }
+        if (e.key === 'Escape') { polygon.value = null; return; }
+        if (e.key === 'Backspace' || e.key === 'Delete' || (mod && k === 'z' && !e.shiftKey)) { e.preventDefault(); return removeCorner(); }
+      }
       const id = selectedId.peek();
       if (mod) {
         if (k === 'z') { e.preventDefault(); if (e.shiftKey) history.redo(); else history.undo(); }
@@ -267,7 +278,9 @@ function ToolPanel() {
   const effect = id === 'mosaic' || id === 'blur';
   return (
     <Section title={t(info.zh, info.en)}>
-      <p class="hint">{effect ? t('在要遮住的地方拖曳。', 'Drag over what you want to hide.') : t('在畫面上拖曳來繪製。', 'Drag on the picture to draw.')}</p>
+      <p class="hint">{effect ? t('在要遮住的地方拖曳。', 'Drag over what you want to hide.') : id === 'polygon'
+        ? t('逐一點選各個角，點回第一個角或按 Enter 完成。按住 Shift 可鎖定水平、垂直或 45° 斜線。按 Backspace 移除上一個角，按 Esc 取消。', 'Click to set each corner. Click the first one again or press Enter to finish. Hold Shift for horizontal, vertical or 45° edges. Backspace removes the last corner, Esc cancels.')
+        : t('在畫面上拖曳來繪製。', 'Drag on the picture to draw.')}</p>
       {effect ? (
         <>
           <Slider label={t('強度', 'Strength')} value={lk.strength} min={2} max={Math.max(40, Math.round(side / 8))} reset={Math.round(side / 45)} onInput={(strength) => set({ strength })} />
@@ -275,8 +288,8 @@ function ToolPanel() {
         </>
       ) : (
         <>
-          <ColorField label={id === 'rect' || id === 'ellipse' ? t('框線', 'Outline') : t('顏色', 'Colour')} nullable={id === 'rect' || id === 'ellipse'} value={lk.stroke} onChange={(stroke) => set({ stroke })} />
-          {(id === 'rect' || id === 'ellipse') && <ColorField label={t('填滿', 'Fill')} nullable fallback="#ef4444" value={lk.fill} onChange={(fill) => set({ fill })} />}
+          <ColorField label={hasInside(id) ? t('框線', 'Outline') : t('顏色', 'Colour')} nullable={hasInside(id)} value={lk.stroke} onChange={(stroke) => set({ stroke })} />
+          {hasInside(id) && <ColorField label={t('填滿', 'Fill')} nullable fallback="#ef4444" value={lk.fill} onChange={(fill) => set({ fill })} />}
           <Slider label={t('粗細', 'Width')} value={lk.width} min={1} max={Math.max(40, Math.round(side / 15))} reset={Math.round(side / 120)} onInput={(width) => set({ width })} />
         </>
       )}
@@ -313,9 +326,9 @@ function LayerProps({ layer: l }: { layer: Layer }) {
       )}
       {l.type === 'shape' && (
         <Section title={l.name}>
-          <ColorField label={l.shape === 'rect' || l.shape === 'ellipse' ? t('框線', 'Outline') : t('顏色', 'Colour')} nullable={l.shape === 'rect' || l.shape === 'ellipse'} value={l.stroke}
+          <ColorField label={hasInside(l.shape) ? t('框線', 'Outline') : t('顏色', 'Colour')} nullable={hasInside(l.shape)} value={l.stroke}
             onChange={(stroke) => { patchSelected({ stroke }, 'stroke'); look.value = { ...look.peek(), stroke }; }} />
-          {(l.shape === 'rect' || l.shape === 'ellipse') && <ColorField label={t('填滿', 'Fill')} nullable fallback={l.stroke ?? '#ef4444'} value={l.fill} onChange={(fill) => { patchSelected({ fill }, 'fill'); look.value = { ...look.peek(), fill }; }} />}
+          {hasInside(l.shape) && <ColorField label={t('填滿', 'Fill')} nullable fallback={l.stroke ?? '#ef4444'} value={l.fill} onChange={(fill) => { patchSelected({ fill }, 'fill'); look.value = { ...look.peek(), fill }; }} />}
           <Slider label={t('粗細', 'Width')} value={l.strokeWidth} min={1} max={strokeMax} reset={Math.round(side / 120)}
             onInput={(strokeWidth) => { patchSelected({ strokeWidth, ...(l.shape === 'line' || l.shape === 'arrow' ? { h: strokeWidth } : {}) }, 'width'); look.value = { ...look.peek(), width: strokeWidth }; }} />
           {l.shape === 'rect' && <Slider label={t('圓角', 'Corner radius')} value={l.radius} min={0} max={Math.round(Math.min(l.w, l.h) / 2)} onInput={(radius) => patchSelected({ radius }, 'radius')} />}

@@ -55,6 +55,15 @@ function drawShape(ctx: CanvasRenderingContext2D, l: ShapeLayer) {
       }
       if (l.stroke && sw > 0) ctx.stroke();
       return;
+    case 'polygon':
+      for (const [x, y] of l.points ?? []) ctx.lineTo((x - 0.5) * w, (y - 0.5) * h);
+      ctx.closePath();
+      if (l.fill) {
+        ctx.fillStyle = l.fill;
+        ctx.fill();
+      }
+      if (l.stroke && sw > 0) ctx.stroke();
+      return;
     case 'line':
       ctx.moveTo(-w / 2, 0);
       ctx.lineTo(w / 2, 0);

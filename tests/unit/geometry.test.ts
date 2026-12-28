@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hitBox, inscribedRect, normDeg, resizeBox, resizeRect, rotatePoint, snapMove } from '../../src/lib/geometry';
+import { hitBox, inscribedRect, normDeg, resizeBox, resizeRect, rotatePoint, snapEdge, snapMove } from '../../src/lib/geometry';
 
 describe('resizeBox', () => {
   it('keeps the opposite corner still, also when rotated', () => {
@@ -60,4 +60,19 @@ it('hits rotated boxes and normalises angles', () => {
   expect(hitBox({ cx: 0, cy: 0, w: 100, h: 10, rot: 90 }, 45, 0)).toBe(false);
   expect(normDeg(270)).toBe(-90);
   expect(normDeg(-180)).toBe(180);
+});
+
+describe('snapEdge', () => {
+  it('goes horizontal, vertical or diagonal, whichever is nearest', () => {
+    expect(snapEdge([10, 20], [90, 27], null, 0).point).toEqual([90, 20]);
+    expect(snapEdge([10, 20], [4, -80], null, 0).point).toEqual([10, -80]);
+    expect(snapEdge([10, 20], [60, 80], null, 0).point).toEqual([65, 75]);
+    expect(snapEdge([10, 20], [-40, 80], null, 0).point).toEqual([-45, 75]);
+    expect(snapEdge([10, 20], [10, 20], null, 0).point).toEqual([10, 20]);
+  });
+  it('lines up with the first corner when near', () => {
+    // The last corner of a rectangle that starts at (10, 10).
+    expect(snapEdge([100, 60], [14, 63], [10, 10], 8)).toEqual({ point: [10, 60], aligned: true });
+    expect(snapEdge([100, 60], [30, 63], [10, 10], 8)).toEqual({ point: [30, 60], aligned: false });
+  });
 });

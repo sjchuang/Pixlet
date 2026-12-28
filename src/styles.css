@@ -153,6 +153,10 @@ h3 { font-size: 12px; font-weight: 600; }
 .gizmo .handle { fill: #fff; stroke: var(--accent); stroke-width: 1.5; pointer-events: all; cursor: pointer; }
 .gizmo .handle.rotate { cursor: grab; }
 .gizmo .stem { stroke: var(--accent); stroke-width: 1.5; }
+.gizmo.polygon * { pointer-events: none; }
+.gizmo .edge { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+.gizmo .edge.closing { stroke-dasharray: 4 4; }
+.gizmo .handle.closing { fill: var(--accent); }
 .gizmo .guide { stroke: #ff5fa2; stroke-width: 1; }
 .crop-clip { position: absolute; inset: 0; overflow: visible; clip-path: inset(-14px); }
 .crop { position: absolute; cursor: move; box-shadow: 0 0 0 9999px rgba(8, 9, 10, .62); outline: 1.5px solid #fff; }

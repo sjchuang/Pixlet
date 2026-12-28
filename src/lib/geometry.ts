@@ -50,6 +50,36 @@ export function resizeBox(b: Box, handle: Handle, dx: number, dy: number, keepAs
   return { cx: b.cx + ox, cy: b.cy + oy, w, h, rot: b.rot };
 }
 
+const SNAP_DIRECTIONS = [[1, 0], [1, 1], [0, 1], [-1, 1]] as const;
+const cross = (ax: number, ay: number, bx: number, by: number) => ax * by - ay * bx;
+
+/**
+ * Snaps the edge from `from` to `to` to the nearest horizontal, vertical or 45° diagonal.
+ * Within `tolerance` of a spot where the edge back to `first` would be one of those too, it goes there and sets `aligned`.
+ */
+export function snapEdge(from: [number, number], to: [number, number], first: [number, number] | null, tolerance: number): { point: [number, number]; aligned: boolean } {
+  const vx = to[0] - from[0];
+  const vy = to[1] - from[1];
+  const [dx, dy] = SNAP_DIRECTIONS[(Math.round(Math.atan2(vy, vx) / (Math.PI / 4)) + 4) % 4];
+  const along = (vx * dx + vy * dy) / (dx * dx + dy * dy);
+  let best = along;
+  let distance = tolerance / Math.hypot(dx, dy);
+  let aligned = false;
+  if (first) {
+    for (const [ex, ey] of SNAP_DIRECTIONS) {
+      const parallel = cross(dx, dy, ex, ey);
+      if (!parallel) continue;
+      const k = cross(first[0] - from[0], first[1] - from[1], ex, ey) / parallel;
+      // At zero length there is no edge.
+      if (Math.abs(k) < 1e-6 || Math.abs(k - along) > distance) continue;
+      best = k;
+      distance = Math.abs(k - along);
+      aligned = true;
+    }
+  }
+  return { point: [from[0] + dx * best, from[1] + dy * best], aligned };
+}
+
 /** Snaps a moving box to the frame's edges and centre. Returns the shift and the guides it hit. */
 export function snapMove(b: Box, frame: { w: number; h: number }, tolerance: number) {
   const upright = Math.abs(normDeg(b.rot * 2)) < 0.01 || Math.abs(Math.abs(normDeg(b.rot * 2)) - 180) < 0.01;

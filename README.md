@@ -47,7 +47,7 @@ The interface is in English. The button at the top right of the home screen swit
 | Video | | Photo | |
 | --- | --- | --- | --- |
 | Play / pause | `Space` | Select, crop, text | `V` `C` `T` |
-| Split | `S` | Arrow, line, rectangle, ellipse, pen | `A` `L` `R` `O` `P` |
+| Split | `S` | Arrow, line, rectangle, ellipse, polygon, pen | `A` `L` `R` `O` `G` `P` |
 | Delete | `Delete` | Mosaic, blur | `M` `B` |
 | Delete and close the gap | `Shift+Delete` | Fit to window | `Ctrl+0` |
 | Step one frame / one second | `←` `→` / with `Shift` | Pan | hold `Space` and drag |

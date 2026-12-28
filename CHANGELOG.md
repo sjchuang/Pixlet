@@ -4,6 +4,10 @@ Stable versions are x.y.0. Any other last number is a beta on the way to the nex
 
 ## [Unreleased]
 
+**Photo editor**
+
+- **Polygon** tool (`G`): click each corner, hold Shift for horizontal, vertical or 45° edges, and click the first corner or press Enter to finish
+
 ## [0.1.1] - 2026-12-28
 
 The first beta.

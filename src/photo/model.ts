@@ -28,7 +28,7 @@ export interface TextLayer extends LayerBase {
   type: 'text';
   style: TextStyle;
 }
-export type ShapeKind = 'rect' | 'ellipse' | 'line' | 'arrow' | 'pen';
+export type ShapeKind = 'rect' | 'ellipse' | 'line' | 'arrow' | 'pen' | 'polygon';
 /** Lines and arrows run along their box's horizontal midline, so moving an end only changes centre, width and rotation. */
 export interface ShapeLayer extends LayerBase {
   type: 'shape';
@@ -37,7 +37,7 @@ export interface ShapeLayer extends LayerBase {
   strokeWidth: number;
   fill: string | null;
   radius: number;
-  /** Pen strokes only: points from 0 to 1 within the box. */
+  /** Pen strokes and polygons only: points from 0 to 1 within the box. */
   points?: [number, number][];
 }
 /** Pixelates or blurs everything beneath it, leaving the layers themselves untouched. */

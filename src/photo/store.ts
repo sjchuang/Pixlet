@@ -9,7 +9,7 @@ import type { Layer, PhotoDoc } from './model';
 import { addLayer, applyFlip, docFromAsset, imageLayer, patchLayer, usedAssets } from './ops';
 import { renderPhoto } from './render';
 
-export type Tool = 'select' | 'crop' | 'text' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'pen' | 'mosaic' | 'blur';
+export type Tool = 'select' | 'crop' | 'text' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'pen' | 'polygon' | 'mosaic' | 'blur';
 
 export const history = new History<PhotoDoc | null>(null);
 export const title = signal('');
@@ -22,6 +22,8 @@ export const editingText = signal<string | null>(null);
 /** Remembers the last look used, so consecutive shapes match. */
 export const look = signal({ stroke: '#ef4444' as string | null, fill: null as string | null, width: 0, strength: 0, ellipse: false });
 export const selected = computed<Layer | null>(() => history.value?.layers.find((l) => l.id === selectedId.value) ?? null);
+/** The polygon being drawn: its corners so far, and where the last click landed before any snapping. In document coordinates. */
+export const polygon = signal<{ corners: [number, number][]; clicked: [number, number] | null } | null>(null);
 /** Bumped to ask the stage to fit the picture in view. */
 export const fitRequest = signal(0);
 /** Where animated pictures are, in seconds, and whether they run. */
@@ -42,6 +44,7 @@ export function openDoc(doc: PhotoDoc, name: string, draft = uid()) {
   history.reset(doc);
   title.value = name;
   selectedId.value = null;
+  polygon.value = null;
   tool.value = 'select';
   clock.value = 0;
   playing.value = true;

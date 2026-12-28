@@ -55,7 +55,11 @@ export function lineEnds(l: Pick<Layer, 'cx' | 'cy' | 'w' | 'rot'>): [[number, n
 }
 export const isLine = (l: Layer): l is ShapeLayer => l.type === 'shape' && (l.shape === 'line' || l.shape === 'arrow');
 
-export function penLayer(name: string, pts: [number, number][], stroke: string, strokeWidth: number): ShapeLayer {
+/** Shapes with an inside, which can be filled and need no outline. */
+export const hasInside = (shape: string) => shape === 'rect' || shape === 'ellipse' || shape === 'polygon';
+
+/** A shape through points given in document coordinates. */
+export function pointsLayer(kind: 'pen' | 'polygon', name: string, pts: [number, number][], look: { stroke: string | null; strokeWidth: number; fill: string | null }): ShapeLayer {
   const xs = pts.map((p) => p[0]);
   const ys = pts.map((p) => p[1]);
   const x = Math.min(...xs);
@@ -63,7 +67,7 @@ export function penLayer(name: string, pts: [number, number][], stroke: string, 
   const w = Math.max(1, Math.max(...xs) - x);
   const h = Math.max(1, Math.max(...ys) - y);
   return {
-    ...shapeLayer('pen', name, { x, y, w, h }, { stroke, strokeWidth, fill: null }),
+    ...shapeLayer(kind, name, { x, y, w, h }, look),
     points: pts.map(([px, py]) => [(px - x) / w, (py - y) / h]),
   };
 }

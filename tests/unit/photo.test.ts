@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ImageLayer, PhotoDoc } from '../../src/photo/model';
-import { cropDoc, applyFlip, duplicateLayer, flipAll, flipLayer, imageLayer, lineBox, lineEnds, moveLayer, penLayer, resizeDoc, rotateDoc90, shownLayers, storedBox, straightenDoc } from '../../src/photo/ops';
+import { cropDoc, applyFlip, duplicateLayer, flipAll, flipLayer, imageLayer, lineBox, lineEnds, moveLayer, pointsLayer, resizeDoc, rotateDoc90, shownLayers, storedBox, straightenDoc } from '../../src/photo/ops';
 import { stitchDoc, stitchLayout } from '../../src/photo/stitch';
 import type { Asset } from '../../src/engine/assets';
 
@@ -86,7 +86,7 @@ describe('layers', () => {
     expect([...a, ...b].map((n) => Math.round(n))).toEqual([10, 20, -30, 70]);
   });
   it('pen points are stored within the box', () => {
-    const l = penLayer('p', [[10, 10], [30, 50], [20, 20]], '#fff', 3);
+    const l = pointsLayer('pen', 'p', [[10, 10], [30, 50], [20, 20]], { stroke: '#fff', strokeWidth: 3, fill: null });
     expect(l).toMatchObject({ cx: 20, cy: 30, w: 20, h: 40 });
     expect(l.points).toEqual([[0, 0], [1, 1], [0.5, 0.25]]);
   });

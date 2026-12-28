@@ -153,6 +153,54 @@ test('draws arrows, shapes and text as editable layers', async ({ page }) => {
   await expect.poll(async () => (await pixel(canvas, 0.3, 0.8))[0]).toBeLessThan(120);
 });
 
+test('draws polygons corner by corner, with Shift for straight and diagonal edges', async ({ page }) => {
+  const canvas = page.getByTestId('photo-canvas');
+  const rows = page.getByTestId('layer-row');
+  const corners = page.locator('[data-testid=polygon-draft] circle');
+  const click = async (fx: number, fy: number) => { const p = await at(canvas, fx, fy); await page.mouse.click(p.x, p.y); };
+  const isRed = async (x: number, y: number) => { const [r, g, b] = await pixel(canvas, x, y); return Math.abs(r - 239) < 20 && Math.abs(g - 68) < 20 && Math.abs(b - 68) < 20; };
+
+  // Sloppy clicks with Shift held still make an exact rectangle.
+  await page.keyboard.press('g');
+  await click(0.2, 0.2);
+  await page.keyboard.down('Shift');
+  await click(0.6, 0.23);
+  await click(0.61, 0.7);
+  await click(0.203, 0.68);
+  await page.keyboard.up('Shift');
+  await expect(corners).toHaveCount(4);
+  await expect(rows).toHaveCount(1);
+  await click(0.2, 0.2);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText('多邊形');
+  await expect(corners).toHaveCount(0);
+  for (const [x, y] of [[0.4, 0.2], [0.6, 0.45], [0.4, 0.7], [0.2, 0.45]]) await expect.poll(() => isRed(x, y), `${x}, ${y}`).toBe(true);
+  expect(await isRed(0.4, 0.45)).toBe(false);
+  await page.getByTestId('undo').click();
+  await expect(rows).toHaveCount(1);
+
+  // Backspace takes back a corner, two corners are not enough, Escape drops the lot.
+  await page.keyboard.press('g');
+  await click(0.3, 0.3);
+  await click(0.7, 0.3);
+  await click(0.7, 0.7);
+  await page.keyboard.press('Backspace');
+  await expect(corners).toHaveCount(2);
+  await page.keyboard.press('Enter');
+  await expect(corners).toHaveCount(2);
+  await page.keyboard.press('Escape');
+  await expect(corners).toHaveCount(0);
+  await expect(rows).toHaveCount(1);
+
+  // Dragging draws the first edge, and a double-click ends the shape where it lands.
+  await drag(page, await at(canvas, 0.3, 0.3), await at(canvas, 0.7, 0.3));
+  await expect(corners).toHaveCount(2);
+  const last = await at(canvas, 0.7, 0.7);
+  await page.mouse.dblclick(last.x, last.y);
+  await expect(rows).toHaveCount(2);
+  await expect.poll(() => isRed(0.5, 0.5)).toBe(true);
+});
+
 test('mosaic and blur hide what is beneath and can be removed again', async ({ page }) => {
   const canvas = page.getByTestId('photo-canvas');
   await page.getByTestId('tool-line').click();
