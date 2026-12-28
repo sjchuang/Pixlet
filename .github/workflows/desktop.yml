@@ -26,6 +26,8 @@ jobs:
           key: windows-${{ hashFiles('src-tauri/Cargo.lock') }}
           restore-keys: windows-
       - run: npm ci
+      # The cache can hold installers of earlier versions.
+      - run: Remove-Item src-tauri/target/release/bundle -Recurse -Force -ErrorAction Ignore
       - run: npx tauri build
       - uses: actions/cache/save@v6
         if: steps.cache.outputs.cache-hit != 'true'
